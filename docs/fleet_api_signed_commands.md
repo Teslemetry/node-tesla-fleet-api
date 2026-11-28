@@ -39,6 +39,10 @@ console.log(image.byteLength);
 
 Signed `nearby_charging_sites` returns its sites under `response.getNearbyChargingSites`, not the REST shape.
 
+## Manual battery preconditioning
+
+`manual_preconditioning_start()` and `manual_preconditioning_stop()` warm the battery for fast charging. They are signed only, as the Fleet API has no REST endpoint for them, and work over Bluetooth too. A refusal carries a `START_MANUAL_PRECON_*` or `STOP_MANUAL_PRECON_*` reason. Over Bluetooth, `charge_state()` carries `manualPreconSupported`, `manualPreconAllowed` and `manualPreconStatus`. Neither command has been confirmed on a live vehicle yet, and both need firmware 2026.44 or later.
+
 ## Fleet Telemetry configuration
 
 Tesla requires a Tesla.SS256 JWS for this route. `fleet_telemetry_config_create` builds it with the vehicle's key, and overwrites any `iss` or `aud`.

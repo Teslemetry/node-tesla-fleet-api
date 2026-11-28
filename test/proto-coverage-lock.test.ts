@@ -109,7 +109,7 @@ const getVehicleDataFields = Object.keys(GetVehicleData.create({}));
 
 describe("VehicleAction coverage lock", () => {
     it("reads the whole message", () => {
-        expect(Object.keys(VehicleAction.create({}))).toHaveLength(138);
+        expect(Object.keys(VehicleAction.create({}))).toHaveLength(139);
         expect(vehicleActionFields).toContain("ping");
     });
 
