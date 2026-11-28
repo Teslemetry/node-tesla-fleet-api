@@ -65,6 +65,8 @@ const infotainment: [name: string, call: Call, expected: DeepPartial<VehicleActi
     ["stop_light_show", (v) => v.stop_light_show(), { stopLightShowAction: {} }],
     ["dashcam_save_clip", (v) => v.dashcam_save_clip(), { dashcamSaveClipAction: {} }],
     ["cancel_soh_test", (v) => v.cancel_soh_test(), { cancelSohTestAction: {} }],
+    ["manual_preconditioning_start", (v) => v.manual_preconditioning_start(), { manualPreconditioningAction: { start: {} } }],
+    ["manual_preconditioning_stop", (v) => v.manual_preconditioning_stop(), { manualPreconditioningAction: { stop: {} } }],
     ["nearby_charging_sites", (v) => v.nearby_charging_sites(5, 100, true), { getNearbyChargingSites: { count: 5, radius: 100, includeMetaData: true } }],
     ["nearby_charging_sites, no arguments", (v) => v.nearby_charging_sites(), { getNearbyChargingSites: {} }],
     ["video_request", (v) => v.video_request("https://video.test/a"), { videoRequestAction: { url: "https://video.test/a" } }],

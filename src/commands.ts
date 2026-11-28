@@ -59,6 +59,7 @@ import {
     HvacSeatHeaterActions,
     HvacSeatHeaterActions_HvacSeatHeaterAction,
     HvacSetPreconditioningMaxAction,
+    ManualPreconditioningAction,
     HvacSteeringWheelHeaterAction,
     HvacTemperatureAdjustmentAction,
     SetLightbarBrightnessAction,
@@ -1412,6 +1413,20 @@ export default abstract class Commands extends VehicleSpecific {
     /** Honks the vehicle horn. Requires the vehicle to be in park. */
     async honk_horn(): Promise<CommandResponse> {
         return this.vehicleAction(VehicleAction.create({ vehicleControlHonkHornAction: VehicleControlHonkHornAction.create({}) }));
+    }
+
+    /**
+     * Starts preconditioning the battery for fast charging. Signed only: the Fleet API has no REST endpoint for it.
+     * The vehicle refuses with a `START_MANUAL_PRECON_*` reason when the battery is low, a DC charger is connected,
+     * it is navigating to a Supercharger, or it does not support it. Not yet confirmed on a live vehicle.
+     */
+    async manual_preconditioning_start(): Promise<CommandResponse> {
+        return this.vehicleAction(VehicleAction.create({ manualPreconditioningAction: ManualPreconditioningAction.create({ start: VOID }) }));
+    }
+
+    /** Stops manual battery preconditioning. Not yet confirmed on a live vehicle. */
+    async manual_preconditioning_stop(): Promise<CommandResponse> {
+        return this.vehicleAction(VehicleAction.create({ manualPreconditioningAction: ManualPreconditioningAction.create({ stop: VOID }) }));
     }
 
     /** Advances media player to next favorite track. */

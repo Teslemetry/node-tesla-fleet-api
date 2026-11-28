@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@teslemetry/tesla-protocol':
-        specifier: ~6.1.0
-        version: 6.1.0
+        specifier: ~6.3.2
+        version: 6.3.2
     devDependencies:
       '@arethetypeswrong/cli':
         specifier: ^0.18.5
@@ -47,7 +47,7 @@ importers:
         version: 8.66.0(eslint@10.8.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)
       vitest:
         specifier: ^4.1.10
-        version: 4.1.10(@types/node@24.13.3)(vite@8.1.5(@types/node@24.13.3)(esbuild@0.28.2)(tsx@4.23.15))
+        version: 4.1.10(@types/node@24.13.3)(esbuild@0.28.2)(tsx@4.23.15)
 
 packages:
 
@@ -609,8 +609,8 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
-  '@teslemetry/tesla-protocol@6.1.0':
-    resolution: {integrity: sha512-m/vDAzy0MWBJQ5RrdZRYXq3QCLloYiy1L9PDw6DKtCiBzyOIl2i+kh9iWcgu1jvletlppRy+k85zL9PI3uQ1JA==}
+  '@teslemetry/tesla-protocol@6.3.2':
+    resolution: {integrity: sha512-6yd6gj1tJA7+2f1/eO3G996DO8i5mz3U+u4j5PwZbkPAO8k+kr2B6hHyUim85QjD+C2oHlFW9pTALMS9ah3AuQ==}
     engines: {node: '>=20'}
 
   '@tybys/wasm-util@0.10.3':
@@ -2359,7 +2359,7 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
-  '@teslemetry/tesla-protocol@6.1.0':
+  '@teslemetry/tesla-protocol@6.3.2':
     dependencies:
       '@bufbuild/protobuf': 2.13.0
 
@@ -3429,7 +3429,7 @@ snapshots:
       fsevents: 2.3.3
       tsx: 4.23.15
 
-  vitest@4.1.10(@types/node@24.13.3)(vite@8.1.5(@types/node@24.13.3)(esbuild@0.28.2)(tsx@4.23.15)):
+  vitest@4.1.10(@types/node@24.13.3)(esbuild@0.28.2)(tsx@4.23.15):
     dependencies:
       '@vitest/expect': 4.1.10
       '@vitest/mocker': 4.1.10(vite@8.1.5(@types/node@24.13.3)(esbuild@0.28.2)(tsx@4.23.15))
@@ -3454,7 +3454,18 @@ snapshots:
     optionalDependencies:
       '@types/node': 24.13.3
     transitivePeerDependencies:
+      - '@vitejs/devtools'
+      - esbuild
+      - jiti
+      - less
       - msw
+      - sass
+      - sass-embedded
+      - stylus
+      - sugarss
+      - terser
+      - tsx
+      - yaml
 
   which@2.0.2:
     dependencies:
