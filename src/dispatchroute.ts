@@ -3,6 +3,7 @@ import { firmwareCompare } from "./util.js";
 /** The first gateway firmware that refuses local battery dispatch ("operation 1770 not granted"). */
 export const LOCAL_DISPATCH_REFUSED_FIRMWARE = "27.2.0";
 
+/** `select_dispatch_route` never returns `unavailable`; it stays so callers compile. */
 export type DispatchRoute = "local" | "cloud" | "unavailable";
 
 export type DispatchRouteReason =
@@ -14,7 +15,7 @@ export type DispatchRouteReason =
     | "remote_services_enabled"
     /** Firmware 27.2.0 or later, or unknown, and the Remote Services state was not read. */
     | "remote_services_unknown"
-    /** Firmware 27.2.0 or later, or unknown, with Remote Services off. */
+    /** Firmware 27.2.0 or later, or unknown, with Remote Services off. The route is still `cloud`. */
     | "remote_services_disabled";
 
 export interface DispatchRouteDecision {
@@ -34,12 +35,11 @@ export interface DispatchRouteOptions {
 /**
  * Pick where to send `dispatch_battery_power` and its stop.
  *
- * Firmware 27.2.0 and later refuse local dispatch, and accept cloud dispatch only
- * while Remote Services are on. Firmware that is missing or does not start with a
- * dotted number counts as 27.2.0 or later, so it never picks `local`. An unknown
- * Remote Services state picks `cloud`, because a cloud-only client cannot read it
- * and the gateway's own answer settles it. `cloud` still needs the cloud key paired
- * with the site.
+ * Firmware 27.2.0 and later refuse local dispatch, so they pick `cloud` whatever
+ * Remote Services is: the cloud can turn it on for a dispatch, and answers for itself
+ * when it cannot. Firmware that is missing or does not start with a dotted number
+ * counts as 27.2.0 or later, so it never picks `local`. `cloud` still needs the
+ * cloud key paired with the site.
  */
 export function select_dispatch_route({ firmware, locally_paired, remote_services }: DispatchRouteOptions): DispatchRouteDecision {
     const version = /^\s*v?(\d+(?:\.\d+)*)/.exec(firmware ?? "")?.[1];
@@ -50,7 +50,7 @@ export function select_dispatch_route({ firmware, locally_paired, remote_service
         return { route: "cloud", reason: "remote_services_enabled" };
     }
     if (remote_services === false) {
-        return { route: "unavailable", reason: "remote_services_disabled" };
+        return { route: "cloud", reason: "remote_services_disabled" };
     }
     return { route: "cloud", reason: "remote_services_unknown" };
 }

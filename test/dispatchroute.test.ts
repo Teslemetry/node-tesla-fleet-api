@@ -18,7 +18,7 @@ describe("select_dispatch_route", () => {
     describe.each(["27.2.0", "27.2", "27.2.0 ce38fd36", "27.2.1", "27.10.0", "28.0.0", "2025.14.3"])("27.2.0 or later: %s", (firmware) => {
         it.each([true, false])("never goes local (paired %s)", (paired) => {
             expect(route(firmware, paired, true)).toEqual({ route: "cloud", reason: "remote_services_enabled" });
-            expect(route(firmware, paired, false)).toEqual({ route: "unavailable", reason: "remote_services_disabled" });
+            expect(route(firmware, paired, false)).toEqual({ route: "cloud", reason: "remote_services_disabled" });
             expect(route(firmware, paired, null)).toEqual({ route: "cloud", reason: "remote_services_unknown" });
             expect(route(firmware, paired, undefined)).toEqual({ route: "cloud", reason: "remote_services_unknown" });
         });
@@ -27,13 +27,13 @@ describe("select_dispatch_route", () => {
     describe.each([null, undefined, "", "Unknown", "ce38fd36 27.1.0", " "])("unknown firmware %j counts as 27.2.0 or later", (firmware) => {
         it("never goes local", () => {
             expect(route(firmware, true, true)).toEqual({ route: "cloud", reason: "remote_services_enabled" });
-            expect(route(firmware, true, false)).toEqual({ route: "unavailable", reason: "remote_services_disabled" });
+            expect(route(firmware, true, false)).toEqual({ route: "cloud", reason: "remote_services_disabled" });
             expect(route(firmware, true, null)).toEqual({ route: "cloud", reason: "remote_services_unknown" });
         });
     });
 
     it("compares numerically, not as strings", () => {
-        expect(route("27.10", true, false).route).toBe("unavailable");
+        expect(route("27.10", true, false).route).toBe("cloud");
         expect(route("27.1.10", true, false).route).toBe("local");
     });
 });
