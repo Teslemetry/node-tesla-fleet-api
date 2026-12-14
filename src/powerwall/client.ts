@@ -47,6 +47,7 @@ import type {
     EnumName,
     FirmwareDetails,
     ProgramBoundary,
+    RemoteServiceState,
     StatusPayload,
 } from "./models.js";
 import {
@@ -1175,4 +1176,14 @@ export function backup_time_remaining(status: StatusPayload): number | null {
     const remaining = Number(lookup(status, "control", "systemStatus", "nominalEnergyRemainingWh") ?? NaN);
     const load = current_power(status).LOAD;
     return remaining && typeof load === "number" && load > 0 ? remaining / load : null;
+}
+
+/** Remote Services state from an extended DeviceControllerQuery payload (`get_device_controller`). */
+export function remote_service(controller: ControllerPayload): RemoteServiceState {
+    const enabled = lookup(controller, "system", "supportMode", "remoteService", "isEnabled");
+    const expiry = lookup(controller, "system", "supportMode", "remoteService", "expiryTime");
+    return {
+        enabled: typeof enabled === "boolean" ? enabled : null,
+        expiry_time: typeof expiry === "string" || typeof expiry === "number" ? expiry : null,
+    };
 }

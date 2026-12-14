@@ -6,6 +6,7 @@ import {
     current_power,
     raw_to_scaled_reserve,
     raw_to_scaled_soc,
+    remote_service,
     scaled_to_raw_reserve,
     scaled_to_raw_soc,
 } from "../../src/powerwall/client.js";
@@ -104,5 +105,21 @@ describe("status helpers", () => {
 
     it("has no estimate without remaining energy", () => {
         expect(backup_time_remaining(status(0, 20000, [{ location: "LOAD", realPowerW: 100 }]))).toBeNull();
+    });
+});
+
+describe("remote_service", () => {
+    const controller = (remoteService: unknown) => ({ system: { supportMode: { remoteService } } });
+
+    it("reads the grant", () => {
+        expect(remote_service(controller({ isEnabled: true, expiryTime: "2026-06-04T19:00:16.386Z", sessionId: "x" }))).toEqual({
+            enabled: true,
+            expiry_time: "2026-06-04T19:00:16.386Z",
+        });
+        expect(remote_service(controller({ isEnabled: false, expiryTime: 0 }))).toEqual({ enabled: false, expiry_time: 0 });
+    });
+
+    it.each([[{}], [{ system: {} }], [controller(null)], [controller({ isEnabled: "true", expiryTime: {} })]])("knows nothing from %j", (payload) => {
+        expect(remote_service(payload)).toEqual({ enabled: null, expiry_time: null });
     });
 });

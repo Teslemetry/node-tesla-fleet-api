@@ -64,5 +64,7 @@ export { DAY_OF_WEEK_BITS, days_of_week_mask } from "./commands.js";
 export * from "./exceptions.js";
 export { getTariffPeriods, unwrapTariffV2 } from "./tariff.js";
 export { firmwareAtLeast, firmwareCompare } from "./util.js";
+export { LOCAL_DISPATCH_REFUSED_FIRMWARE, select_dispatch_route } from "./dispatchroute.js";
+export type { DispatchRoute, DispatchRouteDecision, DispatchRouteOptions, DispatchRouteReason } from "./dispatchroute.js";
 export * from "./const.js";
 export type { TariffRate, TariffPeriod, TariffResolution } from "./tariff.js";

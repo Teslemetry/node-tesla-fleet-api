@@ -14,6 +14,7 @@ export {
     current_power,
     raw_to_scaled_reserve,
     raw_to_scaled_soc,
+    remote_service,
     scaled_to_raw_reserve,
     scaled_to_raw_soc,
 } from "./client.js";
