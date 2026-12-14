@@ -123,7 +123,7 @@ Storm mode and the tariff schedule are not local. Use the cloud for those.
 
 ### Where to send a dispatch
 
-Gateway firmware 27.2.0 and later refuses local `dispatch_battery_power` with "operation 1770 not granted". Cloud dispatch still works there while Remote Services are on. `select_dispatch_route` picks `local`, `cloud` or `unavailable`, with a reason code a client can show:
+Gateway firmware 27.2.0 and later refuses local `dispatch_battery_power` with "operation 1770 not granted". Send those through the cloud. `select_dispatch_route` picks `local` or `cloud`, with a reason code a client can show:
 
 ```ts
 import { select_dispatch_route } from "tesla-fleet-api";
@@ -135,7 +135,7 @@ const { enabled } = remote_service(await client.get_device_controller());
 const { route, reason } = select_dispatch_route({ firmware, locally_paired: true, remote_services: enabled });
 ```
 
-Below 27.2.0 it picks `local` when locally paired and `cloud` otherwise. From 27.2.0 it picks `cloud` when Remote Services are on and `unavailable` when they are off. Firmware that is missing or unparseable counts as 27.2.0 or later, so it never picks `local`. An unknown Remote Services state picks `cloud`, since a cloud-only client cannot read it and the gateway answers for itself. A cloud dispatch also needs the cloud key paired with the site. A cloud-only client can pass `site_info`'s `version` as the firmware.
+Below 27.2.0 it picks `local` when locally paired and `cloud` otherwise. From 27.2.0 it picks `cloud` whatever the Remote Services state, and the reason reports that state. The gateway needs Remote Services on for a cloud dispatch: if it is off and cannot be turned on for you, Teslemetry answers HTTP 422 `energy_remote_access_disabled`. Firmware that is missing or unparseable counts as 27.2.0 or later, so it never picks `local`. A cloud dispatch also needs the cloud key paired with the site. A cloud-only client can pass `site_info`'s `version` as the firmware.
 
 ## The read-only check
 
