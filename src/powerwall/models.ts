@@ -12,6 +12,14 @@ export type ComponentsPayload = Record<string, any>;
 /** An enum as its name without the common prefix, or the raw number when a newer firmware reports one this package does not know. */
 export type EnumName = string | number;
 
+/** Tesla Service's time-limited remote access grant, `system.supportMode.remoteService`. */
+export type RemoteServiceState = {
+    /** `null` when the payload does not carry the flag. */
+    enabled: boolean | null;
+    /** As the gateway sends it. Its format is UNCONFIRMED. */
+    expiry_time: string | number | null;
+};
+
 export type FirmwareDetails = {
     system: {
         gateway: { partNumber: string; serialNumber: string };
