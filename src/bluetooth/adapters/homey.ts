@@ -158,7 +158,7 @@ class HomeyConnection implements BleConnection {
 
     /** Drops a chunk identical to the one just before it, within the window, and passes the rest on. */
     private deliver(data: Buffer): void {
-        const now = Date.now();
+        const now = performance.now();
         const duplicate = this.lastChunk !== undefined && now - this.lastChunkAt <= HOMEY_DUPLICATE_CHUNK_WINDOW_MS && this.lastChunk.equals(data);
         // The backend may reuse the buffer it hands over, so compare against a copy.
         this.lastChunk = Buffer.from(data);
