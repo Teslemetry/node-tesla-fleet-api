@@ -1970,6 +1970,7 @@ function leavesOutcomeUnknown(error: unknown): boolean {
         !(error instanceof TeslaFleetError) ||
         error instanceof BluetoothTimeout ||
         error instanceof BluetoothTransportError ||
+        error instanceof InvalidResponse ||
         error instanceof NotOnWhitelistFault ||
         error instanceof SessionInfoAuthenticationFault ||
         error instanceof SignedCommandResponseReplayed ||

@@ -7,7 +7,7 @@ import { MessageFaultE, OperationStatusE, RoutableMessage } from "@teslemetry/te
 import { FromVCSECMessage, OperationStatusE as VcsecOperationStatusE, VehicleLockStateE, VehicleStatus } from "@teslemetry/tesla-protocol/command/vcsec";
 import { VehicleRouter } from "../../src/router/index.js";
 import { BleNotSubmittedError } from "../../src/bluetooth/transport.js";
-import { BluetoothTimeout, BluetoothTransportError, BluetoothUnconfirmedCommand, SessionInfoAuthenticationFault, TeslaFleetMessageFaultResponseSizeExceedsMTU } from "../../src/exceptions.js";
+import { BluetoothTimeout, BluetoothTransportError, BluetoothUnconfirmedCommand, InvalidResponse, SessionInfoAuthenticationFault, TeslaFleetMessageFaultResponseSizeExceedsMTU } from "../../src/exceptions.js";
 import { BleHarnessOptions, INFOTAINMENT, VCSEC, VIN, bareAck, bleHarness, finish, timed } from "../helpers/blevehicle.js";
 
 const OK = { response: { result: true, reason: "" } };
@@ -50,7 +50,7 @@ afterEach(() => {
 describe.each([
     ["a session-info reply that fails authentication", badSessionInfo, SessionInfoAuthenticationFault],
     ["an MTU fault", tooBig, TeslaFleetMessageFaultResponseSizeExceedsMTU],
-    ["a reply that cannot be decoded", garbled, RangeError],
+    ["a reply that cannot be decoded", garbled, InvalidResponse],
 ] as const)("after the write, %s", (_name, reply, cause) => {
     it.each([
         ["an infotainment action", "flash_lights", INFOTAINMENT],
@@ -110,6 +110,23 @@ describe("before any write", () => {
 
         expect(error).toBeInstanceOf(BluetoothTimeout);
         expect(error).not.toBeInstanceOf(BluetoothUnconfirmedCommand);
+    });
+});
+
+// Issue 63: a spliced reply surfaced as protobuf's own Error, which callers
+// could not tell apart from a bug.
+describe("a read whose reply cannot be decoded", () => {
+    it.each([
+        ["a VCSEC read", "vehicle_state"],
+        ["an infotainment read", "charge_state"],
+    ] as const)("rejects %s as InvalidResponse, keeping the decode error as its cause", async (_name, read) => {
+        const { vehicle, link } = await ready();
+        link.rewriteNextReply((ok) => [{ message: garbled(ok) }]);
+
+        const { error } = await timed(() => vehicle[read]());
+
+        expect(error).toBeInstanceOf(InvalidResponse);
+        expect((error as Error).cause).toBeInstanceOf(RangeError);
     });
 });
 

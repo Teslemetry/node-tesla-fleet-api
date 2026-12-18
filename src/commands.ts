@@ -335,6 +335,19 @@ export function infotainment_command_name(command: Action): string {
     return (command.vehicleAction && populatedField(command.vehicleAction, ["dropNominalSuccessResponses"])) ?? "unknown";
 }
 
+/**
+ * A reply payload that does not decode raises `InvalidResponse`, not protobuf's
+ * own `Error`, so callers can tell it apart by class. Corrupted reassembly, such
+ * as a duplicated BLE chunk, ends here; after a write it leaves the outcome unknown.
+ */
+function decodeReply<T>(type: { decode(input: Uint8Array): T }, bytes: Uint8Array): T {
+    try {
+        return type.decode(bytes);
+    } catch (cause) {
+        throw new InvalidResponse(null, null, { cause });
+    }
+}
+
 function ok(reason: string = ""): CommandResponse {
     return { response: { result: true, reason } };
 }
@@ -871,7 +884,7 @@ export default abstract class Commands extends VehicleSpecific {
     }
 
     private interpretVcsecResponse(bytes: Uint8Array, expectsData: boolean): SignedReply | "wait" {
-        const vcsec = FromVCSECMessage.decode(bytes);
+        const vcsec = decodeReply(FromVCSECMessage, bytes);
 
         if (vcsec.nominalError) {
             return fail(genericErrorEToJSON(vcsec.nominalError.genericError));
@@ -924,7 +937,7 @@ export default abstract class Commands extends VehicleSpecific {
     }
 
     private interpretInfotainmentResponse(bytes: Uint8Array): SignedReply {
-        const response = Response.decode(bytes);
+        const response = decodeReply(Response, bytes);
         if (response.ping) {
             return ok(response.ping.localTimestamp?.toISOString() ?? "");
         }

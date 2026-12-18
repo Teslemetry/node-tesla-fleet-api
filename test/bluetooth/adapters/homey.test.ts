@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { HOMEY_MAX_WRITE_SIZE, HOMEY_SCAN_TIMEOUT_MS, HOMEY_SETUP_TIMEOUT_MS, HOMEY_UNSUBSCRIBE_TIMEOUT_MS, HomeyBleTransport, HomeyPeripheralLike } from "../../../src/bluetooth/adapters/homey.js";
+import { HOMEY_DUPLICATE_CHUNK_WINDOW_MS, HOMEY_MAX_WRITE_SIZE, HOMEY_SCAN_TIMEOUT_MS, HOMEY_SETUP_TIMEOUT_MS, HOMEY_UNSUBSCRIBE_TIMEOUT_MS, HomeyBleTransport, HomeyPeripheralLike } from "../../../src/bluetooth/adapters/homey.js";
+import { RoutableMessage } from "@teslemetry/tesla-protocol/command/universal_message";
+import { ReassemblingBuffer, prependLength, splitFrame } from "../../../src/bluetooth/framing.js";
 import { BleNotSubmittedError } from "../../../src/bluetooth/transport.js";
 import { flush, noHandlers, STUB_NAME, stubHomey } from "../../helpers/stubbackends.js";
 
@@ -186,5 +188,76 @@ describe("HomeyBleTransport", () => {
             () => undefined,
         );
         expect(link.open).toBe(false);
+    });
+
+    // Issue 63: with a second subscription on Homey's shared link, every
+    // notification arrived twice, 2 to 5 ms apart.
+    describe("a notification Homey delivers twice", () => {
+        async function subscribed() {
+            const stub = subject();
+            const received: Buffer[] = [];
+            await stub.transport.connect(stub.device, noHandlers({ onNotify: (chunk) => received.push(Buffer.from(chunk)) }));
+            return { ...stub, received };
+        }
+
+        it("reaches the library once when the copy lands 3 ms later", async () => {
+            vi.useFakeTimers();
+            try {
+                const { link, received } = await subscribed();
+                link.notify(Buffer.from([0, 3, 1, 2, 3]));
+                vi.advanceTimersByTime(3);
+                link.notify(Buffer.from([0, 3, 1, 2, 3]));
+                expect(received).toEqual([Buffer.from([0, 3, 1, 2, 3])]);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it("still passes on the same bytes once the window has passed", async () => {
+            vi.useFakeTimers();
+            try {
+                const { link, received } = await subscribed();
+                link.notify(Buffer.from([0, 1, 9]));
+                vi.advanceTimersByTime(HOMEY_DUPLICATE_CHUNK_WINDOW_MS + 1);
+                link.notify(Buffer.from([0, 1, 9]));
+                expect(received).toHaveLength(2);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it("passes on different chunks that arrive together", async () => {
+            const { link, received } = await subscribed();
+            link.notify(Buffer.from([0, 4, 1, 2]));
+            link.notify(Buffer.from([3, 4]));
+            expect(received).toEqual([Buffer.from([0, 4, 1, 2]), Buffer.from([3, 4])]);
+        });
+
+        it("compares against the bytes as delivered, even if the backend reuses its buffer", async () => {
+            const { link, received } = await subscribed();
+            const shared = Buffer.from([0, 1, 5]);
+            link.notify(shared);
+            shared[2] = 6;
+            link.notify(shared);
+            expect(received).toEqual([Buffer.from([0, 1, 5]), Buffer.from([0, 1, 6])]);
+        });
+
+        it("reassembles a two-chunk reply doubled as 1, 1, 2, 2, as in the issue", async () => {
+            // Payload only, so the splice lands inside opaque bytes and still decodes, as the issue's did.
+            const reply = RoutableMessage.create({ protobufMessageAsBytes: Buffer.from(Array.from({ length: 150 }, (_, i) => i)) });
+            const chunks = splitFrame(prependLength(RoutableMessage.encode(reply).finish()), 112);
+            expect(chunks).toHaveLength(2);
+            const messages: RoutableMessage[] = [];
+            const buffer = new ReassemblingBuffer((message) => messages.push(message));
+            const { transport, link, device } = subject();
+            await transport.connect(device, noHandlers({ onNotify: (chunk) => buffer.receive(chunk) }));
+
+            for (const chunk of chunks) {
+                link.notify(Buffer.from(chunk));
+                link.notify(Buffer.from(chunk));
+            }
+
+            expect(messages).toEqual([reply]);
+        });
     });
 });

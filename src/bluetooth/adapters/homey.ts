@@ -44,6 +44,17 @@ export const HOMEY_VEHICLE_OPTIONS = { connect_timeout_ms: 15_000, max_connect_a
  */
 export const HOMEY_SETUP_TIMEOUT_MS = DEFAULT_CONNECT_TIMEOUT_MS;
 
+/**
+ * How close a repeat of the previous notification must be to count as Homey's
+ * duplicate. Homey 13.5.4-rc.6 delivered every notification twice, 2 to 5 ms
+ * apart, while a second subscription to the notify characteristic existed on its
+ * shared link, which the adapter can neither see nor remove (issue 63), and
+ * reassembly then spliced every multi-chunk reply. Only identical bytes are
+ * dropped: a reply's chunks differ, as the first carries its length and the
+ * rest are signed or encrypted bytes.
+ */
+export const HOMEY_DUPLICATE_CHUNK_WINDOW_MS = 20;
+
 /** Bound on unsubscribing, which must not keep `disconnect` from running on a dead link. BLE-00 step 10. */
 export const HOMEY_UNSUBSCRIBE_TIMEOUT_MS = 1000;
 
@@ -104,6 +115,8 @@ class HomeyConnection implements BleConnection {
     private characteristics: HomeyCharacteristicLike[] = [];
     private genericAccess: Promise<HomeyCharacteristicLike[]> | undefined;
     private subscribed = false;
+    private lastChunk: Buffer | undefined;
+    private lastChunkAt = 0;
 
     private readonly onDisconnect = (): void => {
         this.lost = true;
@@ -139,8 +152,20 @@ class HomeyConnection implements BleConnection {
         }
         this.assertCurrent();
         this.characteristics = characteristics;
-        await notify.subscribeToNotifications((data) => this.handlers.onNotify(data));
+        await notify.subscribeToNotifications((data) => this.deliver(data));
         this.subscribed = true;
+    }
+
+    /** Drops a chunk identical to the one just before it, within the window, and passes the rest on. */
+    private deliver(data: Buffer): void {
+        const now = Date.now();
+        const duplicate = this.lastChunk !== undefined && now - this.lastChunkAt <= HOMEY_DUPLICATE_CHUNK_WINDOW_MS && this.lastChunk.equals(data);
+        // The backend may reuse the buffer it hands over, so compare against a copy.
+        this.lastChunk = Buffer.from(data);
+        this.lastChunkAt = now;
+        if (!duplicate) {
+            this.handlers.onNotify(data);
+        }
     }
 
     /**
