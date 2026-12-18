@@ -32,7 +32,13 @@ function nowSeconds(): number {
 
 /** The fields every token reply needs; a reply without them must not replace a working token. */
 function tokenFrom(data: any): { access_token: string; expires: number } {
-  if (typeof data?.access_token !== "string" || typeof data.expires_in !== "number") {
+  if (
+    typeof data?.access_token !== "string" ||
+    data.access_token === "" ||
+    typeof data.expires_in !== "number" ||
+    !Number.isFinite(data.expires_in) ||
+    data.expires_in <= 0
+  ) {
     throw new InvalidResponse();
   }
   return { access_token: data.access_token, expires: Math.floor(nowSeconds()) + data.expires_in };
@@ -103,6 +109,9 @@ export default class TeslaFleetOAuth extends TeslaFleetApi {
       redirect_uri: this.redirect_uri,
     });
     const { access_token, expires } = tokenFrom(data);
+    if (typeof data.refresh_token !== "string" || data.refresh_token === "") {
+      throw new InvalidResponse();
+    }
     this.refresh_token = data.refresh_token ?? null;
     this.accessToken = access_token;
     this.expires = expires;
@@ -161,7 +170,7 @@ export default class TeslaFleetOAuth extends TeslaFleetApi {
       refresh_token: this.refresh_token,
     });
     const { access_token, expires } = tokenFrom(data);
-    if (typeof data.refresh_token !== "string") {
+    if (typeof data.refresh_token !== "string" || data.refresh_token === "") {
       throw new InvalidResponse();
     }
     this.accessToken = access_token;

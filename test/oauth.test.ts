@@ -235,6 +235,17 @@ describe("refresh failure", () => {
         await expect(api.refresh_access_token()).rejects.toMatchObject({ constructor: TeslaFleetConnectionError, cause });
     });
 
+    it.each([
+        ["an empty access token", { access_token: "", refresh_token: "new-refresh", expires_in: 60 }],
+        ["an empty refresh token", { access_token: "new-access", refresh_token: "", expires_in: 60 }],
+        ["a non-positive expires_in", { access_token: "new-access", refresh_token: "new-refresh", expires_in: 0 }],
+    ])("raises InvalidResponse for %s, keeping the old tokens", async (_name, body) => {
+        const api = makeApi(fakeFetch(() => json(body)), { access_token: "old-access", refresh_token: "old-refresh" });
+        await expect(api.refresh_access_token()).rejects.toBeInstanceOf(InvalidResponse);
+        expect(api.refresh_token).toBe("old-refresh");
+        expect(api.accessToken).toBe("old-access");
+    });
+
     it("raises InvalidResponse for a reply missing a token, keeping the old ones", async () => {
         const api = makeApi(fakeFetch(() => json({ access_token: "a", expires_in: 60 })), { access_token: "old-access", refresh_token: "old-refresh" });
         await expect(api.refresh_access_token()).rejects.toBeInstanceOf(InvalidResponse);
