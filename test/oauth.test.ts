@@ -142,6 +142,24 @@ describe("get_refresh_token", () => {
         await expect(api.get_refresh_token("code")).rejects.toBeInstanceOf(LoginRequired);
         expect(api.refresh_token).toBeNull();
     });
+
+    it.each([
+        ["a missing refresh token", { access_token: "new-access", expires_in: 60 }],
+        ["an empty refresh token", { access_token: "new-access", refresh_token: "", expires_in: 60 }],
+    ])("raises InvalidResponse for %s, keeping the saved tokens", async (_name, body) => {
+        const expires = future();
+        const api = makeApi(fakeFetch(() => json(body)), {
+            access_token: "old-access",
+            refresh_token: "old-refresh",
+            expires,
+        });
+
+        await expect(api.get_refresh_token("code")).rejects.toBeInstanceOf(InvalidResponse);
+
+        expect(api.accessToken).toBe("old-access");
+        expect(api.refresh_token).toBe("old-refresh");
+        expect(api.expires).toBe(expires);
+    });
 });
 
 describe("refresh", () => {
