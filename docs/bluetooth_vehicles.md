@@ -54,6 +54,7 @@ Limits:
 - The MTU is hidden, but a frame goes in one write.
 - `isConnected` can stay true after a silent drop, and the `disconnect` event is not guaranteed. So `listen_connection_status(false)` can be as late as the next operation to time out. `true` is reliable.
 - Homey offers no connect, write or read timeout. The library adds them.
+- While a second subscription to the vehicle's notify characteristic exists on Homey's shared link, Homey has delivered every notification twice, 2 to 5 ms apart, until a Homey reboot. `duplicate_chunk_window_ms` drops those copies.
 - Range is the largest limit, and nothing can fix it in software. A Homey sits indoors. Expect "in range" to mean parked close to it.
 - A connect takes about 2 s within 30 s of a scan, and about 12 s otherwise, because `find` then runs its own 10 s discovery. `HOMEY_VEHICLE_OPTIONS` (one attempt, 15 s) allows for that. A connect with no `device` scans first, and that scan is outside `connect_timeout_ms`. A caller that must answer faster has to hold the link.
 
@@ -88,6 +89,7 @@ Implement `BleTransport` from `tesla-fleet-api/bluetooth`. `src/bluetooth/transp
 | `raise_unconfirmed` | `false` | `true` raises `BluetoothUnconfirmedCommand` when nothing resolved a command. |
 | `keepalive_interval_ms` | `20000` | Read a characteristic after this much idle time. `null` or `0` disables it. It delays an awake car's sleep. |
 | `idle_disconnect_ms` | `null` (Homey: `30000`) | Close the link after this long with no command in progress, so it does not hold one of the car's slots. The next command reconnects. Keepalive reads do not count as use. |
+| `duplicate_chunk_window_ms` | `0` | Drop a notification identical to the one just before it on the same link when it arrives within this many milliseconds. `0` keeps every notification. For a backend that delivers notifications twice, such as `20`. |
 | `wake_if_asleep` | `true` | Wake a sleeping car for an infotainment command or read, instead of raising. |
 | `max_connect_attempts` | `3` | Attempts per connect. |
 | `connect_timeout_ms` | `20000` | One attempt. |
@@ -174,6 +176,7 @@ A held link receives unsigned `VehicleStatus` broadcasts. Each `listen_*` return
 | `BluetoothCommandFailed` | State proved it did not apply, or the car was asleep. | Fails over |
 | `BluetoothCloudUnavailableError` | A REST call on a Bluetooth-only vehicle. Nothing was sent. | Fails over |
 | `SigningDisabled` | This instance has no key. | Fails over |
+| `InvalidResponse` | A reply that does not decode, on a read. After a mutating command's write it becomes `BluetoothUnconfirmedCommand`. | Propagates |
 
 `charge_port_door_open` under `"verify"` raises `BluetoothUnconfirmedCommand` if the latch never shows released, even with `raise_unconfirmed: false`.
 

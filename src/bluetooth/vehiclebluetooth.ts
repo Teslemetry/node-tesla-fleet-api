@@ -145,6 +145,15 @@ export interface VehicleBluetoothOptions {
      * broadcasts needs it off.
      */
     idle_disconnect_ms?: number | null;
+    /**
+     * Drop a notification identical to the one just before it on the same link
+     * when it arrives within this many milliseconds. Defaults to `0`, which keeps
+     * every notification. For a backend that delivers each notification twice:
+     * reassembly would otherwise splice the copy into every reply longer than one
+     * chunk. Only identical bytes are dropped, and a reply's chunks differ, as the
+     * first carries its length and the rest are signed or encrypted bytes.
+     */
+    duplicate_chunk_window_ms?: number;
     /** Wakes a sleeping vehicle for an infotainment command or read, instead of raising. VCSEC reads never wake it. Defaults to `true`. */
     wake_if_asleep?: boolean;
     /** Connect attempts per connect. Defaults to 3. */
@@ -216,9 +225,20 @@ class Link {
     readonly buffer: ReassemblingBuffer;
     /** Aborts when the link is lost, ending every wait on it. */
     readonly closed = new AbortController();
+    private lastChunk: Buffer | undefined;
+    private lastChunkAt = 0;
 
     constructor(onMessage: (message: RoutableMessage) => void) {
         this.buffer = new ReassemblingBuffer(onMessage);
+    }
+
+    /** Whether `chunk` repeats the previous notification within `windowMs`. Records it either way. */
+    repeats(chunk: Uint8Array, windowMs: number, now: number): boolean {
+        const repeat = this.lastChunk !== undefined && now - this.lastChunkAt <= windowMs && this.lastChunk.equals(chunk);
+        // The backend may reuse the buffer it hands over, so compare against a copy.
+        this.lastChunk = Buffer.from(chunk);
+        this.lastChunkAt = now;
+        return repeat;
     }
 
     get lost(): boolean {
@@ -294,6 +314,7 @@ export default class VehicleBluetooth extends BroadcastListeners {
     wake_if_asleep: boolean;
     readonly keepalive_interval_ms: number | null;
     readonly idle_disconnect_ms: number | null;
+    readonly duplicate_chunk_window_ms: number;
     protected readonly transport: BleTransport;
     protected readonly queues: Partial<Record<Domain, ReplyQueue<RoutableMessage>>> = {
         [VCSEC]: new ReplyQueue(),
@@ -339,6 +360,10 @@ export default class VehicleBluetooth extends BroadcastListeners {
         this.idle_disconnect_ms = options.idle_disconnect_ms || null;
         if (this.idle_disconnect_ms !== null && !(Number.isFinite(this.idle_disconnect_ms) && this.idle_disconnect_ms > 0)) {
             throw new RangeError("idle_disconnect_ms must be a positive finite number, or null.");
+        }
+        this.duplicate_chunk_window_ms = options.duplicate_chunk_window_ms ?? 0;
+        if (!(Number.isFinite(this.duplicate_chunk_window_ms) && this.duplicate_chunk_window_ms >= 0)) {
+            throw new RangeError("duplicate_chunk_window_ms must be a finite number, 0 or more.");
         }
         this.wake_if_asleep = options.wake_if_asleep ?? true;
         this.maxConnectAttempts = options.max_connect_attempts ?? DEFAULT_CONNECT_ATTEMPTS;
@@ -663,6 +688,9 @@ export default class VehicleBluetooth extends BroadcastListeners {
             return;
         }
         this.lastActivity = performance.now();
+        if (this.duplicate_chunk_window_ms > 0 && link.repeats(chunk, this.duplicate_chunk_window_ms, this.lastActivity)) {
+            return;
+        }
         try {
             link.buffer.receive(chunk);
         } catch (error) {
@@ -1970,6 +1998,7 @@ function leavesOutcomeUnknown(error: unknown): boolean {
         !(error instanceof TeslaFleetError) ||
         error instanceof BluetoothTimeout ||
         error instanceof BluetoothTransportError ||
+        error instanceof InvalidResponse ||
         error instanceof NotOnWhitelistFault ||
         error instanceof SessionInfoAuthenticationFault ||
         error instanceof SignedCommandResponseReplayed ||

@@ -24,6 +24,7 @@ import {
     BluetoothCommandFailed,
     BluetoothTimeout,
     BluetoothUnconfirmedCommand,
+    InvalidResponse,
     SessionInfoAuthenticationFault,
     SignedCommandResponseReplayed,
     SigningDisabled,
@@ -528,7 +529,7 @@ describe("replies that prove nothing about the opening", () => {
     }
 
     const CASES: Array<[string, (harness: Harness) => (ok: RoutableMessage, request: RoutableMessage) => RoutableMessage, (cause: unknown) => boolean]> = [
-        ["a malformed one", () => (ok) => withFields(ok, { protobufMessageAsBytes: Buffer.from([0xff]), signatureData: undefined }), (cause) => cause instanceof RangeError],
+        ["a malformed one", () => (ok) => withFields(ok, { protobufMessageAsBytes: Buffer.from([0xff]), signatureData: undefined }), (cause) => cause instanceof InvalidResponse],
         [
             "one that fails to open",
             () => (ok) => withFields(ok, { protobufMessageAsBytes: Buffer.from(ok.protobufMessageAsBytes!).map((byte) => byte ^ 0xff) }),

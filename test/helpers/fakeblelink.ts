@@ -124,6 +124,8 @@ export class FakeBleLink implements BleTransport {
     silentlyDroppedWrites: "hang" | "reject" = "hang";
     /** Every connect returns the one peripheral, so closing any of them ends all of them, as on Homey. */
     sharesPeripheral = false;
+    /** Hands every notification over twice, back to back, as Homey did with a second subscription on its link. */
+    doublesNotifications = false;
     /** Frames that reach the radio but no computer that answers, as infotainment is while the car sleeps. */
     deafTo: ((request: RoutableMessage) => boolean) | null = null;
 
@@ -416,6 +418,9 @@ export class FakeBleLink implements BleTransport {
         const size = this.mtu - 3;
         for (let offset = 0; offset < frame.length; offset += size) {
             connection.handlers.onNotify(frame.subarray(offset, offset + size));
+            if (this.doublesNotifications) {
+                connection.handlers.onNotify(frame.subarray(offset, offset + size));
+            }
         }
     }
 }
