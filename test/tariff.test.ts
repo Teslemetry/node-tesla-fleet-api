@@ -426,6 +426,92 @@ describe("getTariffPeriods: DST-observing timezone", () => {
     });
 });
 
+describe("getTariffPeriods: inside the fall-back repeated hour", () => {
+    // Issue #77. America/New_York falls back 02:00 EDT -> 01:00 EST on 2026-11-01, so every label
+    // from 01:00 to 01:59 names two instants: 05:xxZ (EDT) and 06:xxZ (EST).
+    const EARLY_TARIFF: TariffContentV2 = {
+        version: 1,
+        utility: "Test",
+        code: "TEST",
+        name: "Early",
+        currency: "USD",
+        daily_charges: [],
+        demand_charges: {},
+        energy_charges: { ALL: { rates: { EARLY: 0.1, REST: 0.3 } } },
+        seasons: {
+            ALL: {
+                fromMonth: 1,
+                fromDay: 1,
+                toMonth: 12,
+                toDay: 31,
+                tou_periods: {
+                    EARLY: { periods: [{ toDayOfWeek: 6, fromHour: 1, toHour: 2 }] },
+                    REST: { periods: [{ toDayOfWeek: 6, fromHour: 2, toHour: 1 }] },
+                },
+            },
+        },
+    };
+    // A boundary at 01:45, inside the repeated hour.
+    const SPLIT_TARIFF: TariffContentV2 = {
+        ...EARLY_TARIFF,
+        energy_charges: { ALL: { rates: { A: 0.1, B: 0.2, REST: 0.3 } } },
+        seasons: {
+            ALL: {
+                fromMonth: 1,
+                fromDay: 1,
+                toMonth: 12,
+                toDay: 31,
+                tou_periods: {
+                    A: { periods: [{ toDayOfWeek: 6, fromHour: 1, toHour: 1, toMinute: 45 }] },
+                    B: { periods: [{ toDayOfWeek: 6, fromHour: 1, fromMinute: 45, toHour: 2 }] },
+                    REST: { periods: [{ toDayOfWeek: 6, fromHour: 2, toHour: 1 }] },
+                },
+            },
+        },
+    };
+    const NY = "America/New_York";
+
+    it("starts upcoming at now, not the first 01:30, during the second 01:30 (the reported case)", () => {
+        const now = new Date("2026-11-01T06:30:00Z"); // second 01:30, EST
+        const result = getTariffPeriods(EARLY_TARIFF, now, { timeZone: NY, horizonHours: 3 })!;
+        const upcoming = result.upcoming!;
+        expect(upcoming[0]).toMatchObject({ start: now, end: new Date("2026-11-01T07:00:00Z"), buy: { periodName: "EARLY" } });
+        expect(result.nextChange).toEqual(new Date("2026-11-01T07:00:00Z")); // 02:00 EST
+        expect(upcoming.every((p) => p.start.getTime() >= now.getTime() && p.end > p.start)).toBe(true);
+    });
+
+    it("floors upcoming's start to now's minute late in the repeated hour", () => {
+        const now = new Date("2026-11-01T06:59:30Z"); // second 01:59:30, EST
+        const upcoming = getTariffPeriods(EARLY_TARIFF, now, { timeZone: NY, horizonHours: 3 })!.upcoming!;
+        expect(upcoming[0].start).toEqual(new Date("2026-11-01T06:59:00Z"));
+    });
+
+    it("leaves currentStart at the first occurrence of the period's start label", () => {
+        // The task fixing #77 keeps currentStart as it was: 01:00 resolves to its first occurrence.
+        const result = getTariffPeriods(EARLY_TARIFF, new Date("2026-11-01T06:30:00Z"), { timeZone: NY })!;
+        expect(result.currentStart).toEqual(new Date("2026-11-01T05:00:00Z")); // first 01:00, EDT
+    });
+
+    it("places a later boundary inside the repeated hour after now when now is the second occurrence", () => {
+        const now = new Date("2026-11-01T06:10:00Z"); // second 01:10, EST
+        const result = getTariffPeriods(SPLIT_TARIFF, now, { timeZone: NY, horizonHours: 2 })!;
+        const upcoming = result.upcoming!;
+        expect(result.nextChange).toEqual(new Date("2026-11-01T06:45:00Z")); // second 01:45
+        expect(upcoming.slice(0, 3).map((p) => [p.buy.periodName, p.start.toISOString(), p.end.toISOString()])).toEqual([
+            ["A", "2026-11-01T06:10:00.000Z", "2026-11-01T06:45:00.000Z"],
+            ["B", "2026-11-01T06:45:00.000Z", "2026-11-01T07:00:00.000Z"],
+            ["REST", "2026-11-01T07:00:00.000Z", "2026-11-01T08:10:00.000Z"],
+        ]);
+    });
+
+    it("keeps a boundary inside the repeated hour at its first occurrence when now is the first occurrence", () => {
+        const now = new Date("2026-11-01T05:10:00Z"); // first 01:10, EDT
+        const result = getTariffPeriods(SPLIT_TARIFF, now, { timeZone: NY, horizonHours: 1 })!;
+        expect(result.nextChange).toEqual(new Date("2026-11-01T05:45:00Z")); // first 01:45, EDT
+        expect(result.upcoming![0]).toMatchObject({ start: now, end: new Date("2026-11-01T05:45:00Z"), buy: { periodName: "A" } });
+    });
+});
+
 describe("getTariffPeriods: buy/sell schedules differ", () => {
     // All-day buy rate; sell only opens for a 17:00-19:00 export window - a common "feed-in" shape.
     const SELL_WINDOW_TARIFF: TariffContentV2 = {

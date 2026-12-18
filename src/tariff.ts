@@ -112,6 +112,26 @@ function wallClockToUtcMillis(year: number, month: number, day: number, hour: nu
 }
 
 /**
+ * Every UTC instant whose wall-clock reading in `timeZone` is exactly this label, ascending: one
+ * normally, two inside a fall-back repeated hour, none inside a spring-forward gap. Candidates come
+ * from the offsets a day either side of the label, since no zone changes offset twice in two days.
+ */
+function wallClockOccurrences(year: number, month: number, day: number, hour: number, minute: number, timeZone: string): number[] {
+    const target = Date.UTC(year, month - 1, day, hour, minute);
+    const offsetAt = (instant: number): number => {
+        const p = formatParts(new Date(instant), timeZone);
+        return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - instant;
+    };
+    const found = new Set<number>();
+    for (const probe of [target - 86_400_000, target + 86_400_000]) {
+        const candidate = target - offsetAt(probe);
+        const p = formatParts(new Date(candidate), timeZone);
+        if (p.year === year && p.month === month && p.day === day && p.hour === hour && p.minute === minute) found.add(candidate);
+    }
+    return [...found].sort((a, b) => a - b);
+}
+
+/**
  * Adds `deltaMinutes` of wall-clock time (not elapsed real time) to a wall-clock reading, staying
  * in pure calendar arithmetic throughout - no `timeZone`/`Intl` round trip, so this is safe to use
  * for "what day/weekday is N minutes from now" even across a DST transition, where a real-time-ms
@@ -382,6 +402,19 @@ export function getTariffPeriods(tariff: TariffContentV2, now: Date, opts?: { ti
         return new Date(wallClockToUtcMillis(target.year, target.month, target.day, hour, minute, timeZone));
     };
 
+    // A boundary at or after `now`. Inside a fall-back repeated hour a label names two instants and
+    // `toDate` takes the first, which can be an hour before `now`; a forward boundary takes the
+    // earliest occurrence not before `now`. Boundary 0 is `now` itself, to the minute, because its
+    // label cannot say which occurrence the caller is in.
+    const nowMinute = Math.floor(now.getTime() / 60_000) * 60_000;
+    const toForwardDate = (gm: number): Date => {
+        if (gm === 0) return new Date(nowMinute);
+        const target = wallClockAt(wallClock, gm);
+        const occurrences = wallClockOccurrences(target.year, target.month, target.day, Math.floor(target.minuteOfDay / 60), target.minuteOfDay % 60, timeZone);
+        const next = occurrences.find((t) => t >= nowMinute);
+        return next != null ? new Date(next) : toDate(gm);
+    };
+
     // `scheduleAt` reports a next-boundary GM even for a grid that's currently in a gap (e.g. a
     // sell/export window not open yet), so combining via the sell side's own next boundary - not
     // skipping it just because sell has no active period right now - catches "sell starts" too.
@@ -398,13 +431,13 @@ export function getTariffPeriods(tariff: TariffContentV2, now: Date, opts?: { ti
         buy: buyRate,
         sell: sellRate,
         currentStart: toDate(currentStartGM),
-        nextChange: toDate(nextChangeGM),
+        nextChange: toForwardDate(nextChangeGM),
         currency: typeof tariff.currency === "string" ? tariff.currency : null,
         upcoming: null,
     };
 
     if (opts.horizonHours) {
-        resolution.upcoming = buildUpcoming(tariff.seasons, tariff.energy_charges, sellSeasons, tariff.sell_tariff?.energy_charges, !!tariff.sell_tariff, wallClock, opts.horizonHours * 60, toDate);
+        resolution.upcoming = buildUpcoming(tariff.seasons, tariff.energy_charges, sellSeasons, tariff.sell_tariff?.energy_charges, !!tariff.sell_tariff, wallClock, opts.horizonHours * 60, toForwardDate);
     }
 
     return resolution;
