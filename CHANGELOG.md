@@ -1,5 +1,12 @@
 # tesla-fleet-api
 
+## 0.12.1
+
+### Patch Changes
+
+- 4657e9a: `TeslaFleetOAuth` now raises `InvalidResponse` for a token reply with an empty `access_token` or `refresh_token`, or an `expires_in` that is not a finite number above 0, and keeps the tokens it had. Before, such a reply replaced working tokens, and a lifetime of 0 or less made every request refresh again.
+- 091876b: `getTariffPeriods` no longer starts the `upcoming` schedule in the past during a daylight-saving fall-back hour. When `now` is in the repeated hour, `upcoming[0].start` is `now` (to the minute), and a boundary whose wall-clock time occurs twice resolves to its first occurrence at or after `now`, for both `upcoming` and `nextChange`. `currentStart` is unchanged.
+
 ## 0.12.0
 
 ### Minor Changes
