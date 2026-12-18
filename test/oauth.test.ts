@@ -137,6 +137,25 @@ describe("get_refresh_token", () => {
         await expect(makeApi(fakeFetch(), { redirect_uri: undefined }).get_refresh_token("code")).rejects.toThrow("Redirect URI is missing");
     });
 
+    // Issue #78, for the code exchange: an empty token is missing in effect.
+    it.each([
+        ["an empty access token", { access_token: "", refresh_token: "r2", expires_in: 60 }],
+        ["an empty refresh token", { access_token: "a2", refresh_token: "", expires_in: 60 }],
+        ["a zero lifetime", { access_token: "a2", refresh_token: "r2", expires_in: 0 }],
+    ])("raises InvalidResponse for a reply with %s, keeping no token", async (_, reply) => {
+        const api = makeApi(fakeFetch(() => json(reply)));
+        await expect(api.get_refresh_token("code")).rejects.toBeInstanceOf(InvalidResponse);
+        expect(api.refresh_token).toBeNull();
+        expect(api.accessToken).toBeNull();
+    });
+
+    it("keeps no refresh token when the reply has none", async () => {
+        const api = makeApi(fakeFetch(() => json({ access_token: "a2", expires_in: 60 })));
+        await api.get_refresh_token("code");
+        expect(api.refresh_token).toBeNull();
+        expect(await api.access_token()).toBe("a2");
+    });
+
     it("raises when the exchange is refused, keeping no token", async () => {
         const api = makeApi(fakeFetch(() => json({ error: "login_required" }, 401)));
         await expect(api.get_refresh_token("code")).rejects.toBeInstanceOf(LoginRequired);
@@ -237,6 +256,38 @@ describe("refresh failure", () => {
 
     it("raises InvalidResponse for a reply missing a token, keeping the old ones", async () => {
         const api = makeApi(fakeFetch(() => json({ access_token: "a", expires_in: 60 })), { access_token: "old-access", refresh_token: "old-refresh" });
+        await expect(api.refresh_access_token()).rejects.toBeInstanceOf(InvalidResponse);
+        expect(api.refresh_token).toBe("old-refresh");
+        expect(api.accessToken).toBe("old-access");
+    });
+
+    // Issue #78: an empty token is missing in effect, and a lifetime not above 0 left expires past,
+    // so every request refreshed again and spent another single-use refresh token.
+    it.each([
+        ["an empty access token", { access_token: "", refresh_token: "r2", expires_in: 60 }],
+        ["an empty refresh token", { access_token: "a2", refresh_token: "", expires_in: 60 }],
+        ["a zero lifetime", { access_token: "a2", refresh_token: "r2", expires_in: 0 }],
+        ["a negative lifetime", { access_token: "a2", refresh_token: "r2", expires_in: -5 }],
+    ])("raises InvalidResponse for a reply with %s, keeping the old tokens", async (_, reply) => {
+        const expires = future();
+        const fetch = fakeFetch(() => json(reply));
+        const api = makeApi(fetch, { access_token: "old-access", refresh_token: "old-refresh", expires });
+
+        await expect(api.refresh_access_token()).rejects.toBeInstanceOf(InvalidResponse);
+
+        expect(api.refresh_token).toBe("old-refresh");
+        expect(api.expires).toBe(expires);
+        expect(await api.access_token()).toBe("old-access");
+        expect(tokenCalls(fetch)).toHaveLength(1);
+    });
+
+    // JSON has no Infinity literal, but JSON.parse reads an out-of-range number such as 1e999 as Infinity.
+    it("raises InvalidResponse for a lifetime too large to be finite", async () => {
+        const body = '{"access_token":"a2","refresh_token":"r2","expires_in":1e999}';
+        const api = makeApi(fakeFetch(() => new Response(body, { headers: { "Content-Type": "application/json" } })), {
+            access_token: "old-access",
+            refresh_token: "old-refresh",
+        });
         await expect(api.refresh_access_token()).rejects.toBeInstanceOf(InvalidResponse);
         expect(api.refresh_token).toBe("old-refresh");
         expect(api.accessToken).toBe("old-access");
