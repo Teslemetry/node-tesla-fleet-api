@@ -16,6 +16,19 @@ import VehicleSpecific from "./vehiclespecific.js";
 
 type Reply = Record<string, any>;
 
+/**
+ * The `custom_command` enum strings, indexed by the number the signed sibling sends,
+ * which is the protobuf value (`SetOutletsOnOffAction.OutletRequest`, `SetPowerFeedOnOffAction.PowerFeedRequest`).
+ */
+const OUTLET_REQUESTS = ["off", "cabin_and_bed", "cabin"] as const;
+const POWER_FEED_REQUESTS = ["off", "feed_1", "feed_2", "feed_1_and_feed_2"] as const;
+
+function enumName<T extends string>(names: readonly T[], value: number, param: string): T {
+  const name = Number.isInteger(value) ? names[value] : undefined;
+  if (name === undefined) throw new RangeError(`${param} must be an integer from 0 to ${names.length - 1}, got ${value}`);
+  return name;
+}
+
 /** Telemetry topics: a list, or an already `;`-joined string. Omit for every topic. */
 export type TelemetryTopics = SnapshotTopic[] | string[] | string | null;
 
@@ -222,9 +235,10 @@ export class TeslemetryVehicle extends VehicleSpecific {
   /**
    * Sets outlets on or off.
    * @param request 0 off, 1 cabin and bed, 2 cabin.
+   * @throws RangeError for any other value, before anything is sent.
    */
   async set_outlets(request: number): Promise<Reply> {
-    return this._custom_command("set_outlets", { request });
+    return this._custom_command("set_outlets", { outlet_request: enumName(OUTLET_REQUESTS, request, "request") });
   }
 
   /** Sets the outlet SOC limit percentage. */
@@ -235,9 +249,10 @@ export class TeslemetryVehicle extends VehicleSpecific {
   /**
    * Sets power feed on or off.
    * @param request 0 off, 1 feed 1, 2 feed 2, 3 both.
+   * @throws RangeError for any other value, before anything is sent.
    */
   async set_power_feed(request: number): Promise<Reply> {
-    return this._custom_command("set_power_feed", { request });
+    return this._custom_command("set_power_feed", { power_feed_request: enumName(POWER_FEED_REQUESTS, request, "request") });
   }
 
   /** Sets the power feed SOC limit percentage. */
@@ -262,7 +277,7 @@ export class TeslemetryVehicle extends VehicleSpecific {
 
   /** Starts or stops the trailer light test. */
   async set_trailer_light_test(on: boolean): Promise<Reply> {
-    return this._custom_command("set_trailer_light_test", { on });
+    return this._custom_command("set_trailer_light_test", { start: on });
   }
 
   /** Sets the truck bed light auto state. */
@@ -277,12 +292,12 @@ export class TeslemetryVehicle extends VehicleSpecific {
 
   /** Enables or disables the Powershare feature. */
   async set_powershare_feature(on: boolean): Promise<Reply> {
-    return this._custom_command("set_powershare_feature", { on });
+    return this._custom_command("set_powershare_feature", { request: on ? "on" : "off" });
   }
 
   /** Enables or disables an active Powershare session. */
   async set_powershare_request(on: boolean): Promise<Reply> {
-    return this._custom_command("set_powershare_request", { on });
+    return this._custom_command("set_powershare_request", { request: on ? "on" : "off" });
   }
 
   /** Sets the Powershare discharge limit percentage. */
@@ -395,7 +410,7 @@ export class TeslemetryVehicle extends VehicleSpecific {
 
   /** Returns the charging sites near the vehicle's current location. */
   async get_nearby_charging_sites(count?: number, radius?: number, detail?: boolean): Promise<Reply> {
-    return this._custom_command("get_nearby_charging_sites", { count, radius, detail });
+    return this._custom_command("get_nearby_charging_sites", { count, radius, include_metadata: detail });
   }
 
   /** Gets the current time-of-use rate tariff schedule. */

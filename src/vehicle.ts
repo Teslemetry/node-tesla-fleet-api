@@ -873,7 +873,7 @@ export default class Vehicle {
      * @param code
      */
     async share_invites_redeem(code: string): Promise<Record<string, any>> {
-        return this.parent._request("POST", "api/1/invitations/redeem", { code });
+        return this.parent._request("POST", "api/1/invitations/redeem", null, { code });
     }
 
     /**

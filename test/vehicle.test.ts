@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SERVERS } from "../src/const.js";
 import { Models, VehicleOffline } from "../src/index.js";
 import TeslaFleetApi from "../src/teslafleetapi.js";
 import Vehicle from "../src/vehicle.js";
@@ -44,6 +45,24 @@ function stubRequest(reply: (method: string, path: string) => unknown = () => ({
     const request = vi.spyOn(api, "_request").mockImplementation(async (method, path) => reply(method, path) as any);
     return { api, request, vehicle: new Vehicle(api).specific(VIN) };
 }
+
+describe("Vehicle REST routes", () => {
+    // Tesla's Fleet API takes the invite code as a JSON body, not a query parameter.
+    it("share_invites_redeem posts the code in the JSON body", async () => {
+        const fetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
+            new Response(JSON.stringify({ response: { vehicle_id_s: "1" } }), { status: 200, headers: { "Content-Type": "application/json" } }),
+        );
+        const api = new TeslaFleetApi({ accessToken: "test-token", region: "na", fetch: fetch as unknown as typeof globalThis.fetch });
+
+        await new Vehicle(api).share_invites_redeem("abc123");
+
+        expect(fetch).toHaveBeenCalledOnce();
+        const [url, init] = fetch.mock.calls[0];
+        expect(url).toBe(`${SERVERS.na}/api/1/invitations/redeem`);
+        expect(init?.method).toBe("POST");
+        expect(JSON.parse(init?.body as string)).toEqual({ code: "abc123" });
+    });
+});
 
 describe("VehicleSpecific REST routes", () => {
     afterEach(() => {

@@ -61,18 +61,18 @@ const ROUTES: [string, Call, string, string, unknown?][] = [
     ["remove_key", (v) => v.remove_key(), "POST", `${CUSTOM}/remove_key`],
     ["set_front_zone_lights", (v) => v.set_front_zone_lights(2), "POST", `${CUSTOM}/front_zone_light`, { level: 2 }],
     ["set_rear_zone_lights", (v) => v.set_rear_zone_lights(1), "POST", `${CUSTOM}/rear_zone_light`, { level: 1 }],
-    ["set_outlets", (v) => v.set_outlets(1), "POST", `${CUSTOM}/set_outlets`, { request: 1 }],
+    ["set_outlets", (v) => v.set_outlets(1), "POST", `${CUSTOM}/set_outlets`, { outlet_request: "cabin_and_bed" }],
     ["set_outlet_soc_limit", (v) => v.set_outlet_soc_limit(80), "POST", `${CUSTOM}/set_outlet_soc_limit`, { percent: 80 }],
-    ["set_power_feed", (v) => v.set_power_feed(3), "POST", `${CUSTOM}/set_power_feed`, { request: 3 }],
+    ["set_power_feed", (v) => v.set_power_feed(3), "POST", `${CUSTOM}/set_power_feed`, { power_feed_request: "feed_1_and_feed_2" }],
     ["set_power_feed_soc_limit", (v) => v.set_power_feed_soc_limit(90), "POST", `${CUSTOM}/set_power_feed_soc_limit`, { percent: 90 }],
     ["set_lightbar_brightness", (v) => v.set_lightbar_brightness(50), "POST", `${CUSTOM}/set_lightbar_brightness`, { brightness: 50 }],
     ["set_lightbar_middle", (v) => v.set_lightbar_middle(true), "POST", `${CUSTOM}/set_lightbar_middle`, { on: true }],
     ["set_lightbar_ditch", (v) => v.set_lightbar_ditch(false), "POST", `${CUSTOM}/set_lightbar_ditch`, { on: false }],
-    ["set_trailer_light_test", (v) => v.set_trailer_light_test(true), "POST", `${CUSTOM}/set_trailer_light_test`, { on: true }],
+    ["set_trailer_light_test", (v) => v.set_trailer_light_test(true), "POST", `${CUSTOM}/set_trailer_light_test`, { start: true }],
     ["set_truck_bed_light_auto", (v) => v.set_truck_bed_light_auto(true), "POST", `${CUSTOM}/set_truck_bed_light_auto`, { on: true }],
     ["set_truck_bed_light_brightness", (v) => v.set_truck_bed_light_brightness(75), "POST", `${CUSTOM}/set_truck_bed_light_brightness`, { brightness: 75 }],
-    ["set_powershare_feature", (v) => v.set_powershare_feature(true), "POST", `${CUSTOM}/set_powershare_feature`, { on: true }],
-    ["set_powershare_request", (v) => v.set_powershare_request(false), "POST", `${CUSTOM}/set_powershare_request`, { on: false }],
+    ["set_powershare_feature", (v) => v.set_powershare_feature(true), "POST", `${CUSTOM}/set_powershare_feature`, { request: "on" }],
+    ["set_powershare_request", (v) => v.set_powershare_request(false), "POST", `${CUSTOM}/set_powershare_request`, { request: "off" }],
     ["set_powershare_discharge_limit", (v) => v.set_powershare_discharge_limit(20), "POST", `${CUSTOM}/set_powershare_discharge_limit`, { percent: 20 }],
     ["set_recirculation", (v) => v.set_recirculation(true), "POST", `${CUSTOM}/hvac_recirculation`, { on: true }],
     ["set_tent_mode", (v) => v.set_tent_mode(true), "POST", `${CUSTOM}/set_tent_mode`, { on: true }],
@@ -92,7 +92,7 @@ const ROUTES: [string, Call, string, string, unknown?][] = [
     ["navigation_gps_destination_request", (v) => v.navigation_gps_destination_request(37.323, -122.0322, "Tesla HQ", 0), "POST", `${CUSTOM}/navigation_gps_destination`, { lat: 37.323, lon: -122.0322, destination: "Tesla HQ", order: 0 }],
     ["auto_secure_vehicle", (v) => v.auto_secure_vehicle(), "POST", `${CUSTOM}/auto_secure_vehicle`],
     ["cancel_soh_test", (v) => v.cancel_soh_test(), "POST", `${CUSTOM}/cancel_soh_test`],
-    ["get_nearby_charging_sites", (v) => v.get_nearby_charging_sites(5, 25, false), "POST", `${CUSTOM}/get_nearby_charging_sites`, { count: 5, radius: 25, detail: false }],
+    ["get_nearby_charging_sites", (v) => v.get_nearby_charging_sites(5, 25, false), "POST", `${CUSTOM}/get_nearby_charging_sites`, { count: 5, radius: 25, include_metadata: false }],
     ["get_rate_tariff", (v) => v.get_rate_tariff(), "POST", `${CUSTOM}/get_rate_tariff`],
     ["trigger_rate_tariff_update", (v) => v.trigger_rate_tariff_update(), "POST", `${CUSTOM}/set_rate_tariff`],
 ];
@@ -225,6 +225,44 @@ describe("optional bodies", () => {
 
         await vehicle.get_nearby_charging_sites();
         expect(sent(fetch).body).toEqual({});
+    });
+});
+
+// The enum strings are api.teslemetry.com/openapi.yaml's; the numbers are the signed sibling's protobuf values.
+describe("enum bodies", () => {
+    it.each([
+        [0, "off"],
+        [1, "cabin_and_bed"],
+        [2, "cabin"],
+    ])("set_outlets(%i) sends outlet_request %s", async (request, name) => {
+        const { fetch, vehicle } = makeVehicle();
+
+        await vehicle.set_outlets(request);
+        expect(sent(fetch).body).toEqual({ outlet_request: name });
+    });
+
+    it.each([
+        [0, "off"],
+        [1, "feed_1"],
+        [2, "feed_2"],
+        [3, "feed_1_and_feed_2"],
+    ])("set_power_feed(%i) sends power_feed_request %s", async (request, name) => {
+        const { fetch, vehicle } = makeVehicle();
+
+        await vehicle.set_power_feed(request);
+        expect(sent(fetch).body).toEqual({ power_feed_request: name });
+    });
+
+    it.each([
+        ["set_outlets", (v: TeslemetryVehicle) => v.set_outlets(3)],
+        ["set_outlets", (v: TeslemetryVehicle) => v.set_outlets(1.5)],
+        ["set_power_feed", (v: TeslemetryVehicle) => v.set_power_feed(-1)],
+        ["set_power_feed", (v: TeslemetryVehicle) => v.set_power_feed(4)],
+    ])("%s rejects a value outside its enum without sending", async (_name, call) => {
+        const { fetch, vehicle } = makeVehicle();
+
+        await expect(call(vehicle)).rejects.toThrow(RangeError);
+        expect(fetch).not.toHaveBeenCalled();
     });
 });
 
