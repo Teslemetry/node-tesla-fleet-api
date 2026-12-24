@@ -311,6 +311,13 @@ export interface PowerwallClientOptions {
     timeoutMs?: number;
     /** The gateway's DIN, when known. Any other DIN fails `connect`, so nothing is sent to the wrong gateway. */
     expectedDin?: string;
+    /**
+     * Accept only the remembered certificate, off by default. Any other raises
+     * `PowerwallCertificateError` before the password or a signed message is sent.
+     */
+    validateCertificate?: boolean;
+    /** The remembered certificate, from `get_certificate_fingerprint`. Colons and upper case are accepted. */
+    certificateFingerprint?: string;
     /** Receives debug lines. */
     logger?: Logger;
 }
@@ -318,8 +325,8 @@ export interface PowerwallClientOptions {
 /**
  * Client for a gateway on the LAN, over `/tedapi/v1r` and its REST reads.
  *
- * The connection is not authenticated: like Python, this accepts any
- * certificate, and replies carry no signature. A device on the LAN that can
+ * Unless `validateCertificate` is on, the connection is not authenticated: like
+ * Python, this accepts any certificate, and replies carry no signature. A device on the LAN that can
  * intercept traffic can read the password and forge readings, but it cannot
  * forge a signed command.
  */
@@ -336,7 +343,10 @@ export class PowerwallClient {
     #savedReservePercent: number | null = null;
     #curtailmentActive = false;
 
-    /** @throws PowerwallAuthenticationError for a bad PEM or a key that is not RSA. */
+    /**
+     * @throws PowerwallAuthenticationError for a bad PEM or a key that is not RSA.
+     * @throws RangeError when `validateCertificate` is on without a valid `certificateFingerprint`, or left out with one.
+     */
     constructor(options: PowerwallClientOptions, _legacyGateway = false) {
         this.#transport = new V1rTransport({
             host: options.host ?? DEFAULT_GATEWAY_HOST,
@@ -344,6 +354,8 @@ export class PowerwallClient {
             rsaPrivateKeyPem: options.rsaPrivateKeyPem,
             timeoutMs: options.timeoutMs,
             legacyGateway: _legacyGateway,
+            validateCertificate: options.validateCertificate,
+            certificateFingerprint: options.certificateFingerprint,
         });
         this.#logger = options.logger;
         this.#expectedDin = options.expectedDin;

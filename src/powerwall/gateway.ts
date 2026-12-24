@@ -11,6 +11,7 @@ import {
     PowerwallKeyRejectedError,
     PowerwallRateLimitError,
 } from "./exceptions.js";
+import { readCertificateFingerprint } from "./transport.js";
 
 export type GatewayOutcome =
     /** Connected at the stored host. */
@@ -50,16 +51,18 @@ function createClient(options: PowerwallClientOptions, legacy_gateway?: boolean)
  * Connect at the stored host, and if that fails ask the cloud where the gateway
  * is. Any error is a lead, because another device may have taken the address.
  *
- * Certificate checks are off and a login sends the password, so the reported
+ * Certificate checks are off by default and a login sends the password, so the reported
  * address is not trusted: anything outside a private or link-local range gets no
  * request at all. A gateway whose DIN is not the expected one is refused after
- * login, because the DIN read needs a token.
+ * login, because the DIN read needs a token. With `validateCertificate` on, a new
+ * address must present the remembered certificate too.
  *
  * Every outcome returns a client, so the caller still builds the router. A stale
  * client's calls fail with `PowerwallConnectionError` and go to the cloud, so a
  * site degrades to cloud control and does not break.
  *
  * @throws PowerwallAuthenticationError for a bad PEM, which no address can repair.
+ * @throws RangeError for certificate options that do not fit together.
  */
 export async function connect_gateway(options: ConnectGatewayOptions): Promise<ConnectGatewayResult> {
     const { cloud, legacy_gateway, allow_address = is_lan_address } = options;
@@ -105,6 +108,22 @@ export async function connect_gateway(options: ConnectGatewayOptions): Promise<C
         }
     }
     return { client, host: stored, outcome: "not_found", error };
+}
+
+/**
+ * Read the fingerprint of the certificate a gateway presents, to store while
+ * pairing and pass back as `certificateFingerprint`. It makes a TLS handshake
+ * only: no password, request or signature is sent. Whatever answers is trusted,
+ * so call it on a network the user trusts.
+ *
+ * @returns SHA-256 of the DER certificate, as 64 lower-case hex digits.
+ * @throws PowerwallConnectionError when there is no handshake, or no certificate.
+ */
+export function get_certificate_fingerprint(
+    host: string = DEFAULT_GATEWAY_HOST,
+    options: { timeoutMs?: number } = {},
+): Promise<string> {
+    return readCertificateFingerprint(host, options.timeoutMs);
 }
 
 /**

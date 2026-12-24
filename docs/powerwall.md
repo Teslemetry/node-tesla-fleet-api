@@ -14,7 +14,7 @@ You need:
 - The gateway password. The client sends its last 5 characters. Pass the full password either way, because an early Gateway 1 unit needs all of it (use `PowerwallClient.legacy_gateway`).
 - An RSA private key that is already paired with the gateway. Pairing goes through the cloud and needs a physical breaker toggle: see `add_authorized_client` and `wait_until_paired` on `TeslemetryEnergySite`.
 
-The gateway's certificate is self-signed, so the client accepts any certificate, on its own connection only. Replies are not signed either. A device that can intercept your LAN traffic can read the last 5 password characters and forge readings. It cannot forge a signed command.
+The gateway's certificate is self-signed, so by default the client accepts any certificate, on its own connection only. Replies are not signed either, so the client cannot tell the gateway from another device on your LAN that intercepts its traffic. Turn on [certificate validation](#validating-the-certificate) to accept only the gateway you paired with.
 
 Keep the key and password out of anything readable. On Homey, do not store them in `/userdata`, which is publicly served.
 
@@ -33,6 +33,34 @@ const { response } = await site.live_status();
 `verify_local_gateway` proves the password and the key separately. A plain `PowerwallAuthenticationError` means the password is wrong. `PowerwallKeyRejectedError`, a subclass, means the password worked and the key did not.
 
 `PowerwallEnergySite` has the cloud site's method names and reply shapes. Keys `live_status` has no local source for are `null`, never guessed. Methods with no local mapping, such as `site_info` and `storm_mode`, are absent.
+
+## Validating the certificate
+
+`validateCertificate` is off by default. When it is on, the client accepts only the certificate you remembered while pairing. Every new connection is checked before anything is sent, so another device gets no password, and no settings change is signed for it.
+
+Read the fingerprint once while pairing, on a network you trust, and store it. The library stores nothing.
+
+```ts
+import { get_certificate_fingerprint, PowerwallClient } from "tesla-fleet-api/powerwall";
+
+const certificateFingerprint = await get_certificate_fingerprint(host); // Sends no password.
+
+const client = new PowerwallClient({
+    host,
+    gatewayPassword,
+    rsaPrivateKeyPem,
+    validateCertificate: true,
+    certificateFingerprint,
+});
+```
+
+- The fingerprint is the SHA-256 of the whole certificate, as 64 hex digits. Colons and upper case are accepted.
+- The constructor throws `RangeError` when `validateCertificate` is on without a valid fingerprint, or when a fingerprint comes with `validateCertificate` left out. `connect_gateway` rejects with the same error.
+- Any other certificate raises `PowerwallCertificateError`, with the refused `host` and the `expected` and `presented` fingerprints. It does not mean a wrong password. Offer pairing again, and let the user decide: never store `presented` on your own.
+- With `connect_gateway`, offer pairing again only on `refused`. On `not_found`, find the gateway's address first, because another device may have taken the old one.
+- The error fails over, so a router with a cloud backend keeps working and hides it. To notice it, make a direct read on the local client, such as `get_battery_soe()`, or watch the router's `on_result`. If your own health check skips the local client, look for the error there. `connect()` is no check: after its first success it returns the cached DIN without a request.
+
+**Not yet tried on a real gateway.** Whether a gateway keeps its certificate across restarts and firmware updates is unknown. If it changes, the client refuses the gateway until you pair again.
 
 ## With the cloud as a fallback
 
@@ -61,14 +89,14 @@ Build the router whatever the outcome. A client that cannot connect fails over t
 | `connected` | Connected at the stored host | Nothing |
 | `rate_limited` | The gateway answered 429 or 503 | Nothing: it is there |
 | `moved` | Connected at a new host | Persist `host` |
-| `refused` | The cloud confirms the address and the gateway refused. A wrong password lands here. | Ask for the password again |
+| `refused` | The cloud confirms the address and the gateway refused, or its certificate was. A wrong password lands here. | Ask for the password again, or offer pairing again when `error` is a `PowerwallCertificateError` |
 | `not_found` | No usable address | Offer a repair |
 
 Only some errors fail over:
 
 | Local error | Fails over? |
 | -- | -- |
-| `PowerwallConnectionError`, `PowerwallRateLimitError`, `PowerwallAuthenticationError` | Yes |
+| `PowerwallConnectionError`, `PowerwallRateLimitError`, `PowerwallAuthenticationError`, `PowerwallCertificateError` | Yes |
 | `PowerwallCommandError`, `PowerwallNotSupportedError`, `PowerwallProtocolError`, `PowerwallFaultError` | No. The gateway answered, and the cloud reaches the same gateway. |
 
 - A method the local site lacks goes straight to the cloud.
