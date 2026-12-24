@@ -33,6 +33,7 @@ export { ISLAND_MODE_OFF_GRID, ISLAND_MODE_ON_GRID, PowerwallEnergySite } from "
 export type { CommandResult, LocalConfig } from "./energysite.js";
 export {
     PowerwallAuthenticationError,
+    PowerwallCertificateError,
     PowerwallCommandError,
     PowerwallConnectionError,
     PowerwallError,
@@ -42,7 +43,7 @@ export {
     PowerwallProtocolError,
     PowerwallRateLimitError,
 } from "./exceptions.js";
-export { connect_gateway, verify_local_gateway } from "./gateway.js";
+export { connect_gateway, get_certificate_fingerprint, verify_local_gateway } from "./gateway.js";
 export type { ConnectGatewayOptions, ConnectGatewayResult, GatewayOutcome } from "./gateway.js";
 export {
     ENERGY_CONFIG_INTERVAL_MS,

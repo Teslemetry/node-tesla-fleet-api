@@ -4,11 +4,13 @@
 // cookie. A token expiry therefore never affects a signed request.
 //
 // The gateway certificate is self-signed, and global `fetch` cannot accept one
-// without a process-wide switch. Certificate checks are off for this agent only:
-// never set `NODE_TLS_REJECT_UNAUTHORIZED`, which would disable them for the cloud too.
+// without a process-wide switch. Authority checks are off for this agent only, and
+// `validateCertificate` compares a remembered fingerprint instead: never set `NODE_TLS_REJECT_UNAUTHORIZED`, which would disable them for the cloud too.
 import crypto from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import https from "node:https";
+import type { Duplex } from "node:stream";
+import type { TLSSocket } from "node:tls";
 import { promisify } from "node:util";
 import zlib from "node:zlib";
 import {
@@ -19,6 +21,7 @@ import {
 import { EnergyDeviceSigner } from "../signing/energy.js";
 import {
     PowerwallAuthenticationError,
+    PowerwallCertificateError,
     PowerwallConnectionError,
     PowerwallError,
     PowerwallFaultError,
@@ -53,6 +56,101 @@ async function decompress(body: Buffer): Promise<Buffer> {
     return body;
 }
 
+const AGENT_OPTIONS: https.AgentOptions = {
+    keepAlive: true,
+    rejectUnauthorized: false,
+    ALPNProtocols: ["http/1.1"],
+};
+
+/** Returns an error to refuse the connection. `null` means the peer showed no certificate. */
+type CertificateCheck = (fingerprint: string | null) => Error | undefined;
+
+type CheckedRequestOptions = https.RequestOptions & {
+    /** Bounds the handshake. Node withholds `signal` itself from the agent, but passes unknown options on. */
+    handshakeSignal?: AbortSignal;
+};
+
+/**
+ * Hands a request its socket only after the certificate check, so a refused peer
+ * receives no HTTP byte. `checkServerIdentity` cannot do this: Node never calls it
+ * for a self-signed certificate with `rejectUnauthorized: false`.
+ */
+class CertificateCheckingAgent extends https.Agent {
+    readonly #check: CertificateCheck;
+
+    constructor(check: CertificateCheck) {
+        // A resumed session has no peer certificate to check.
+        super({ ...AGENT_OPTIONS, maxCachedSessions: 0 });
+        this.#check = check;
+    }
+
+    override createConnection(
+        options: CheckedRequestOptions,
+        callback?: (error: Error | null, socket: Duplex) => void,
+    ): undefined {
+        const socket = super.createConnection(options) as TLSSocket;
+        const signal = options.handshakeSignal;
+        const abort = (): void => {
+            socket.destroy(signal?.reason as Error);
+        };
+        const settle = (error: Error | null): void => {
+            signal?.removeEventListener("abort", abort);
+            socket.off("error", settle).off("close", closed).off("secureConnect", check);
+            if (error) {
+                // A destroyed socket can still emit, and an unheard `error` ends the process.
+                socket.on("error", () => undefined);
+                socket.destroy();
+            }
+            callback?.(error, socket);
+        };
+        const closed = (): void => settle(new Error("connection closed during the TLS handshake"));
+        const check = (): void => {
+            const { raw } = socket.getPeerCertificate();
+            settle(this.#check(raw ? crypto.createHash("sha256").update(raw).digest("hex") : null) ?? null);
+        };
+        socket.on("error", settle).on("close", closed).on("secureConnect", check);
+        signal?.addEventListener("abort", abort, { once: true });
+    }
+}
+
+/** The fingerprint to insist on, or `null` for no check. Never answers `null` for options that ask for one. */
+function requiredFingerprint(validate: boolean | undefined, fingerprint: string | undefined): string | null {
+    if (validate == null && fingerprint != null) {
+        throw new RangeError("certificateFingerprint needs validateCertificate to be set, to true or false");
+    }
+    if (!validate) {
+        return null;
+    }
+    if (typeof fingerprint !== "string" || !/^([0-9a-f]{64}|[0-9a-f]{2}(:[0-9a-f]{2}){31})$/i.test(fingerprint)) {
+        throw new RangeError("validateCertificate needs certificateFingerprint, a SHA-256 of 64 hex digits");
+    }
+    return fingerprint.replaceAll(":", "").toLowerCase();
+}
+
+/** Handshake exactly as a checking client would, read the certificate, and refuse the connection. */
+export async function readCertificateFingerprint(host: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<string> {
+    const signal = AbortSignal.timeout(timeoutMs);
+    const done = new Error("the peer showed no certificate");
+    let fingerprint: string | null = null;
+    const agent = new CertificateCheckingAgent((presented) => {
+        fingerprint = presented;
+        return done;
+    });
+    try {
+        const error = await new Promise<Error>((resolve) => {
+            const options: CheckedRequestOptions = { agent, signal, handshakeSignal: signal };
+            https.request(new URL(`https://${host}/`), options).on("error", resolve);
+        });
+        if (fingerprint !== null) {
+            return fingerprint;
+        }
+        const detail = signal.aborted ? "timed out" : `transport error: ${error.message}`;
+        throw new PowerwallConnectionError(`Certificate read ${detail}`, { cause: error });
+    } finally {
+        agent.destroy();
+    }
+}
+
 function loadPrivateKey(pem: string | Buffer): crypto.KeyObject {
     let key: crypto.KeyObject;
     try {
@@ -76,6 +174,10 @@ export interface V1rTransportOptions {
     timeoutMs?: number;
     /** Early Gateway 1 units reject the truncated login and need the full password. */
     legacyGateway?: boolean;
+    /** Refuse any certificate but `certificateFingerprint`. */
+    validateCertificate?: boolean;
+    /** SHA-256 of the DER certificate, as hex with or without colons. */
+    certificateFingerprint?: string;
 }
 
 /** A v1r reply with no inner message. Only `remove_authorized_client` and a cancel accept one. */
@@ -89,16 +191,29 @@ export class V1rTransport {
     readonly #password: string;
     readonly #signer: EnergyDeviceSigner;
     readonly #agent: https.Agent;
+    readonly #validating: boolean;
     #token: string | null = null;
     #login: Promise<string> | null = null;
 
-    /** @throws PowerwallAuthenticationError for a bad PEM or a key that is not RSA. */
+    /**
+     * @throws PowerwallAuthenticationError for a bad PEM or a key that is not RSA.
+     * @throws RangeError for certificate options that do not fit together.
+     */
     constructor(options: V1rTransportOptions) {
         this.#host = options.host;
         this.#timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
         this.#password = options.legacyGateway ? options.password : options.password.slice(-5);
         this.#signer = new EnergyDeviceSigner(loadPrivateKey(options.rsaPrivateKeyPem), SIGNATURE_TTL_SECONDS);
-        this.#agent = new https.Agent({ keepAlive: true, rejectUnauthorized: false, ALPNProtocols: ["http/1.1"] });
+        const expected = requiredFingerprint(options.validateCertificate, options.certificateFingerprint);
+        this.#validating = expected !== null;
+        this.#agent =
+            expected === null
+                ? new https.Agent(AGENT_OPTIONS)
+                : new CertificateCheckingAgent((presented) =>
+                      presented === expected
+                          ? undefined
+                          : new PowerwallCertificateError(options.host, expected, presented),
+                  );
     }
 
     get host(): string {
@@ -173,17 +288,18 @@ export class V1rTransport {
      * @throws PowerwallEmptyReplyError on a reply with no inner message.
      * @throws PowerwallProtocolError on any other status, or a malformed reply.
      * @throws PowerwallConnectionError on a transport failure or timeout.
+     * @throws PowerwallCertificateError when validating and the certificate differs. Nothing was signed.
      */
     async post_v1r(
         envelope: Uint8Array,
         din: string,
         signing?: { now?: number; messageUuid?: Uint8Array },
     ): Promise<Uint8Array> {
-        const payload = await this.#signer.sign(envelope, din, signing);
+        const sign = (): Promise<Uint8Array> => this.#signer.sign(envelope, din, signing);
         const { status, body } = await this.#request("v1r POST", "/tedapi/v1r", {
             method: "POST",
             headers: { "Content-Type": "application/octet-stream" },
-            body: payload,
+            body: this.#validating ? sign : await sign(),
         });
         if (isAuthStatus(status)) {
             throw new PowerwallAuthenticationError(`v1r POST rejected with ${status}`);
@@ -287,31 +403,47 @@ export class V1rTransport {
         throw new PowerwallAuthenticationError(`GET ${path} unauthorized after token refresh`);
     }
 
-    /** Send one request and read the whole body. Every failure here is a `PowerwallConnectionError`. */
+    /**
+     * Send one request and read the whole body. Every failure here is a
+     * `PowerwallConnectionError`, or a `PowerwallCertificateError` for a refused certificate.
+     * A `body` function runs only once the request holds a connection, which when
+     * validating means a checked one.
+     */
     async #request(
         label: string,
         path: string,
-        init: { method: string; headers: Record<string, string>; body?: Uint8Array },
+        init: { method: string; headers: Record<string, string>; body?: Uint8Array | (() => Promise<Uint8Array>) },
     ): Promise<{ status: number; body: Buffer }> {
         const signal = AbortSignal.timeout(this.#timeoutMs);
         try {
             const response = await new Promise<IncomingMessage>((resolve, reject) => {
-                const request = https.request(
-                    new URL(`https://${this.#host}${path}`),
-                    {
-                        method: init.method,
-                        agent: this.#agent,
-                        signal,
-                        headers: {
-                            ...init.headers,
-                            "Accept-Encoding": "gzip",
-                            ...(init.body ? { "Content-Length": String(init.body.length) } : {}),
-                        },
+                const { body } = init;
+                const options: CheckedRequestOptions = {
+                    method: init.method,
+                    agent: this.#agent,
+                    signal,
+                    handshakeSignal: signal,
+                    headers: {
+                        ...init.headers,
+                        "Accept-Encoding": "gzip",
+                        ...(body instanceof Uint8Array ? { "Content-Length": String(body.length) } : {}),
                     },
-                    resolve,
-                );
+                };
+                const request = https.request(new URL(`https://${this.#host}${path}`), options, resolve);
                 request.on("error", reject);
-                request.end(init.body);
+                if (typeof body !== "function") {
+                    request.end(body);
+                    return;
+                }
+                request.once("socket", () => {
+                    body().then(
+                        (bytes) => {
+                            request.setHeader("Content-Length", String(bytes.length));
+                            request.end(bytes);
+                        },
+                        (error: Error) => request.destroy(error),
+                    );
+                });
             });
             // `for await` rather than events, so a connection dropped mid-body throws.
             const chunks: Buffer[] = [];

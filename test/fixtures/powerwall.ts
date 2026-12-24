@@ -24,6 +24,31 @@ uhS6nRHRskUkPN8NEbEBBV/YBH8FYjAPeO0=
 -----END CERTIFICATE-----
 `;
 
+/** `openssl x509 -noout -fingerprint -sha256` of the certificate above. */
+export const FAKE_GATEWAY_TLS_FINGERPRINT =
+    "BF:A1:66:EC:61:59:18:A8:43:6E:14:69:65:2F:72:42:E0:60:E6:BD:40:28:F5:A1:0B:EA:78:F4:49:83:50:30";
+
+/** A second throwaway certificate, for a gateway that is not the remembered one. */
+export const OTHER_GATEWAY_TLS_KEY = `-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgO5UKpRHIhMmwxEvw
+otmKUxh/qU+xiPKzrZ30RCXhZVqhRANCAAQntRUT4BoZSX+u0zaYK25JzNb+PrAl
+qa5m9Oc6OrqDpbJF3LJV8aqWpHU4ypp9W0TRrcV6yRNHXea4H8JHSQiB
+-----END PRIVATE KEY-----
+`;
+
+export const OTHER_GATEWAY_TLS_CERT = `-----BEGIN CERTIFICATE-----
+MIIBlzCCAT2gAwIBAgIUMumXd2ALAgn+F8k7wTMAWzZhD6YwCgYIKoZIzj0EAwIw
+IDEeMBwGA1UEAwwVb3RoZXItZ2F0ZXdheS5pbnZhbGlkMCAXDTI2MTIyNDAzNTc1
+NVoYDzIxMjYxMTMwMDM1NzU1WjAgMR4wHAYDVQQDDBVvdGhlci1nYXRld2F5Lmlu
+dmFsaWQwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQntRUT4BoZSX+u0zaYK25J
+zNb+PrAlqa5m9Oc6OrqDpbJF3LJV8aqWpHU4ypp9W0TRrcV6yRNHXea4H8JHSQiB
+o1MwUTAdBgNVHQ4EFgQUeTuKPjpcV0SmufOci2CweFYd0qYwHwYDVR0jBBgwFoAU
+eTuKPjpcV0SmufOci2CweFYd0qYwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQD
+AgNIADBFAiEAzRoIdVJwjoNNQhzB+YbmuYxlr4u8U1bUjdsHpXz+eyUCIA8KDmUS
+inydr5bClm6z1n9PJqP0hLQwpvjDkOgPii1v
+-----END CERTIFICATE-----
+`;
+
 /** Copied from Python's `tests/powerwall/test_transport_signing.py`. A 1024-bit test key, registered on no gateway. */
 export const TEST_KEY_PEM = `-----BEGIN PRIVATE KEY-----
 MIICdQIBADANBgkqhkiG9w0BAQEFAASCAl8wggJbAgEAAoGBAJmlOoA/z98lbrJt

@@ -35,6 +35,10 @@ export type GatewayOptions = {
     password?: string;
     /** The key the gateway knows, PKCS#1 DER. Any other signer gets `UNKNOWN_KEY_ID`. Omit to accept any key. */
     registeredKey?: Buffer;
+    /** The certificate to present, in place of the usual one. */
+    tls?: { key: string; cert: string };
+    /** The port to listen on. Defaults to a free one. */
+    port?: number;
 };
 
 export class FakeGateway {
@@ -97,7 +101,7 @@ export class FakeGateway {
         this.password = options.password ?? GATEWAY_PASSWORD.slice(-5);
         this.registeredKey = options.registeredKey;
         this.#server = https.createServer(
-            { key: FAKE_GATEWAY_TLS_KEY, cert: FAKE_GATEWAY_TLS_CERT, ALPNProtocols: ["http/1.1"] },
+            { key: FAKE_GATEWAY_TLS_KEY, cert: FAKE_GATEWAY_TLS_CERT, ...options.tls, ALPNProtocols: ["http/1.1"] },
             (request, response) => {
                 this.#handle(request, response).catch((error: unknown) => {
                     response.destroy(error as Error);
@@ -108,7 +112,7 @@ export class FakeGateway {
 
     static async start(options: GatewayOptions = {}): Promise<FakeGateway> {
         const gateway = new FakeGateway(options);
-        await new Promise<void>((resolve) => gateway.#server.listen(0, "127.0.0.1", resolve));
+        await new Promise<void>((resolve) => gateway.#server.listen(options.port ?? 0, "127.0.0.1", resolve));
         return gateway;
     }
 

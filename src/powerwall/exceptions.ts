@@ -28,6 +28,29 @@ export class PowerwallAuthenticationError extends PowerwallError {
  */
 export class PowerwallKeyRejectedError extends PowerwallAuthenticationError {}
 
+/**
+ * The device at this address did not present the remembered certificate, so the
+ * request was neither signed nor sent. Raised only with `validateCertificate` on.
+ * It is not a wrong password: offer pairing again, and never store `presented`
+ * without the user's say.
+ */
+export class PowerwallCertificateError extends PowerwallError {
+    readonly failover_safe = true;
+    /** The address that was refused. */
+    readonly host: string;
+    /** The remembered fingerprint. */
+    readonly expected: string;
+    /** The fingerprint presented, or `null` when there was no certificate. */
+    readonly presented: string | null;
+
+    constructor(host: string, expected: string, presented: string | null) {
+        super(`The certificate of the gateway at ${host} is not the remembered one`);
+        this.host = host;
+        this.expected = expected;
+        this.presented = presented;
+    }
+}
+
 /** The gateway answered 429 or 503. Back off before retrying. */
 export class PowerwallRateLimitError extends PowerwallError {
     readonly failover_safe = true;
