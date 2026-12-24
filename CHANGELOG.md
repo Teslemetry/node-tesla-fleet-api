@@ -1,5 +1,16 @@
 # tesla-fleet-api
 
+## 0.13.0
+
+### Minor Changes
+
+- 8c146cd: `PowerwallClient` takes `validateCertificate`, off by default, and `certificateFingerprint`. When on, it accepts only the gateway certificate remembered at pairing, and raises the new `PowerwallCertificateError` for any other before it sends the password or signs a message. `get_certificate_fingerprint(host)` reads the fingerprint to store, without sending the password. With the option off, nothing changes.
+
+### Patch Changes
+
+- 5ea2830: `VehicleBluetooth` takes a new `duplicate_chunk_window_ms` option, `0` (off) by default. When set, it drops a Bluetooth notification identical to the one just before it on the same link within that many milliseconds, for a backend that delivers notifications twice, which spliced every reply longer than one chunk. A signed command reply that does not decode now raises `InvalidResponse` with the protobuf error as its `cause`, instead of protobuf's own `Error`, and after a mutating command's write it leaves the outcome unknown (`BluetoothUnconfirmedCommand`), as the raw error did.
+- a27f066: `TeslemetryVehicle` now sends the request bodies Teslemetry's API takes for six commands, which it rejected before: `set_outlets` sends `outlet_request` and `set_power_feed` sends `power_feed_request` as their enum names, `set_trailer_light_test` sends `start`, `set_powershare_feature` and `set_powershare_request` send `request` as `"on"` or `"off"`, and `get_nearby_charging_sites` sends `detail` as `include_metadata`. Their arguments are unchanged; `set_outlets` and `set_power_feed` now reject a number outside their enum with a `RangeError` before sending. `share_invites_redeem` sends the invite code in the JSON body instead of the query string.
+
 ## 0.12.1
 
 ### Patch Changes
