@@ -58,11 +58,15 @@ const CASES: Case[] = [
     ["media_prev_track", [], undefined, action({ mediaPreviousTrack: {} })],
     ["media_toggle_playback", [], undefined, action({ mediaPlayAction: {} })],
     ["media_volume_down", [], undefined, action({ mediaUpdateVolume: { volumeDelta: -1 } })],
-    ["navigation_gps_request", [37.5, -122.25], { lat: 37.5, lon: -122.25, order: 0 }, action({ navigationGpsRequest: { lat: 37.5, lon: -122.25, order: 0 } })],
-    ["navigation_gps_request", [37.5, -122.25, 2], { lat: 37.5, lon: -122.25, order: 2 }, action({ navigationGpsRequest: { lat: 37.5, lon: -122.25, order: 2 } })],
-    // Omitted order, as in Python: REST leaves it to the server, and the signed field has to hold a value. Doc 01 section 12.
-    ["navigation_sc_request", [9], { id: 9 }, action({ navigationSuperchargerRequest: { id: 9, remoteNavTripOrder: 0 } })],
-    ["navigation_sc_request", [9, 2], { id: 9, order: 2 }, action({ navigationSuperchargerRequest: { id: 9, remoteNavTripOrder: 2 } })],
+    // The maintainer asked for an enum here. REST counts from 1 and the vehicle from 0, so one shared number means two instructions.
+    ["navigation_gps_request", [37.5, -122.25], { lat: 37.5, lon: -122.25, order: 1 }, action({ navigationGpsRequest: { lat: 37.5, lon: -122.25, order: 0 } })],
+    ["navigation_gps_request", [37.5, -122.25, "replace"], { lat: 37.5, lon: -122.25, order: 1 }, action({ navigationGpsRequest: { lat: 37.5, lon: -122.25, order: 0 } })],
+    ["navigation_gps_request", [37.5, -122.25, "prepend"], { lat: 37.5, lon: -122.25, order: 2 }, action({ navigationGpsRequest: { lat: 37.5, lon: -122.25, order: 1 } })],
+    ["navigation_gps_request", [37.5, -122.25, "append"], { lat: 37.5, lon: -122.25, order: 3 }, action({ navigationGpsRequest: { lat: 37.5, lon: -122.25, order: 2 } })],
+    ["navigation_sc_request", [9], { id: 9, order: 1 }, action({ navigationSuperchargerRequest: { id: 9, remoteNavTripOrder: 0 } })],
+    ["navigation_sc_request", [9, "replace"], { id: 9, order: 1 }, action({ navigationSuperchargerRequest: { id: 9, remoteNavTripOrder: 0 } })],
+    ["navigation_sc_request", [9, "prepend"], { id: 9, order: 2 }, action({ navigationSuperchargerRequest: { id: 9, remoteNavTripOrder: 1 } })],
+    ["navigation_sc_request", [9, "append"], { id: 9, order: 3 }, action({ navigationSuperchargerRequest: { id: 9, remoteNavTripOrder: 2 } })],
     ["navigation_waypoints_request", ["refId:a"], { waypoints: "refId:a" }, action({ navigationWaypointsRequest: { waypoints: "refId:a" } })],
     [
         "remote_auto_seat_climate_request",
@@ -276,6 +280,18 @@ describe("cross-transport parity", () => {
     it.each([-1, 11.5])("adjust_volume rejects %s on both transports", async (volume) => {
         await expect(call(rest, "adjust_volume", [volume])).rejects.toThrow("Volume must a number from 0.0 to 11.0");
         await expect(call(signed, "adjust_volume", [volume])).rejects.toThrow("Volume must a number from 0.0 to 11.0");
+
+        expect(request).not.toHaveBeenCalled();
+        expect(signed.fakeVehicle.infotainmentActions).toEqual([]);
+    });
+
+    it.each([0, 1, 2, 3])("navigation refuses the number %i on both transports", async (order) => {
+        const message = `order must be a NavigationOrder (replace, prepend, append), got ${order}`;
+
+        for (const [name, args] of [["navigation_gps_request", [37.5, -122.25, order]], ["navigation_sc_request", [9, order]]] as const) {
+            await expect(call(rest, name, [...args])).rejects.toThrow(new RangeError(message));
+            await expect(call(signed, name, [...args])).rejects.toThrow(new RangeError(message));
+        }
 
         expect(request).not.toHaveBeenCalled();
         expect(signed.fakeVehicle.infotainmentActions).toEqual([]);

@@ -155,6 +155,7 @@ import {
     NavigationRouteAction,
     NavigationSuperchargerRequest,
     NavigationWaypointsRequest,
+    RemoteNavTripOrderE,
     DrivingSetSpeedLimitAction,
     DrivingSpeedLimitAction,
     DrivingClearSpeedLimitPinAction,
@@ -175,7 +176,8 @@ import {
 } from "@teslemetry/tesla-protocol/command/common";
 import { VehicleData, VehicleImage, VehicleState_GuestMode, ClimateState_CopActivationTemp } from "@teslemetry/tesla-protocol/command/vehicle";
 import { ClimateMode, ClimateModes, CommandResponse, Level, Seat, Seats, Trunk } from "./types/commands.js";
-import { AutoSeat, DistanceUnit, EnergyDisplayFormat, PhoneFontSize, TemperatureUnit, TimeDisplayFormat, TirePressureUnit, VehicleImageType } from "./const.js";
+import { AutoSeat, DistanceUnit, EnergyDisplayFormat, NavigationOrder, PhoneFontSize, TemperatureUnit, TimeDisplayFormat, TirePressureUnit, VehicleImageType } from "./const.js";
+import { trip_order } from "./navigationorder.js";
 import Vehicle from "./vehicle.js";
 import VehicleSpecific from "./vehiclespecific.js";
 import { sign_fleet_telemetry_config } from "./signing/jws.js";
@@ -268,6 +270,12 @@ const SeatCoolerPositions: Partial<Record<number, HvacSeatCoolerActions_HvacSeat
     [AutoSeat.FRONT_LEFT]: HvacSeatCoolerActions_HvacSeatCoolerPositionE.HvacSeatCoolerPosition_FrontLeft,
     [AutoSeat.FRONT_RIGHT]: HvacSeatCoolerActions_HvacSeatCoolerPositionE.HvacSeatCoolerPosition_FrontRight,
 };
+
+const SIGNED_TRIP_ORDERS = {
+    [NavigationOrder.REPLACE]: RemoteNavTripOrderE.RemoteNavTripOrderReplace,
+    [NavigationOrder.PREPEND]: RemoteNavTripOrderE.RemoteNavTripOrderPrepend,
+    [NavigationOrder.APPEND]: RemoteNavTripOrderE.RemoteNavTripOrderAppend,
+} as const;
 
 const SeatCoolerLevels = [
     HvacSeatCoolerActions_HvacSeatCoolerLevelE.HvacSeatCoolerLevel_Off,
@@ -1482,12 +1490,13 @@ export default abstract class Commands extends VehicleSpecific {
      * @param lat Latitude
      * @param lon Longitude
      * @param destination Destination name
-     * @param order Trip order: `0` replaces the current trip (default), `1` prepends it as the next stop, `2` appends it as the last stop
+     * @param order Where the destination goes in the current trip. Defaults to `NavigationOrder.REPLACE`.
+     * @throws RangeError for anything but a `NavigationOrder`, before anything is sent.
      */
-    async navigation_gps_destination_request(lat: number, lon: number, destination: string, order: number = 0): Promise<CommandResponse> {
+    async navigation_gps_destination_request(lat: number, lon: number, destination: string, order: NavigationOrder = NavigationOrder.REPLACE): Promise<CommandResponse> {
         return this.vehicleAction(
             VehicleAction.create({
-                navigationGpsDestinationRequest: NavigationGpsDestinationRequest.create({ lat, lon, destination, order }),
+                navigationGpsDestinationRequest: NavigationGpsDestinationRequest.create({ lat, lon, destination, order: trip_order(SIGNED_TRIP_ORDERS, order) }),
             }),
         );
     }
@@ -1496,11 +1505,12 @@ export default abstract class Commands extends VehicleSpecific {
      * Start navigation to given coordinates.
      * @param lat Latitude
      * @param lon Longitude
-     * @param order Trip order: `0` replaces the current trip (default), `1` prepends it as the next stop, `2` appends it as the last stop
+     * @param order Where the destination goes in the current trip. Defaults to `NavigationOrder.REPLACE`.
+     * @throws RangeError for anything but a `NavigationOrder`, before anything is sent.
      */
-    async navigation_gps_request(lat: number, lon: number, order: number = 0): Promise<CommandResponse> {
+    async navigation_gps_request(lat: number, lon: number, order: NavigationOrder = NavigationOrder.REPLACE): Promise<CommandResponse> {
         return this.vehicleAction(
-            VehicleAction.create({ navigationGpsRequest: NavigationGpsRequest.create({ lat, lon, order }) }),
+            VehicleAction.create({ navigationGpsRequest: NavigationGpsRequest.create({ lat, lon, order: trip_order(SIGNED_TRIP_ORDERS, order) }) }),
         );
     }
 
@@ -1520,12 +1530,13 @@ export default abstract class Commands extends VehicleSpecific {
     /**
      * Start navigation to a supercharger.
      * @param id Supercharger ID
-     * @param order Trip order: `0` replaces the current trip (default), `1` prepends it as the next stop, `2` appends it as the last stop
+     * @param order Where the destination goes in the current trip. Defaults to `NavigationOrder.REPLACE`.
+     * @throws RangeError for anything but a `NavigationOrder`, before anything is sent.
      */
-    async navigation_sc_request(id: number, order?: number): Promise<CommandResponse> {
+    async navigation_sc_request(id: number, order: NavigationOrder = NavigationOrder.REPLACE): Promise<CommandResponse> {
         return this.vehicleAction(
             VehicleAction.create({
-                navigationSuperchargerRequest: NavigationSuperchargerRequest.create({ id, remoteNavTripOrder: order ?? 0 }),
+                navigationSuperchargerRequest: NavigationSuperchargerRequest.create({ id, remoteNavTripOrder: trip_order(SIGNED_TRIP_ORDERS, order) }),
             }),
         );
     }

@@ -40,7 +40,7 @@ import {
     WhitelistOperationStatus,
 } from "../src/exceptions.js";
 import { publicKeyFor } from "../src/signing/crypto.js";
-import { AutoSeat, Seats } from "../src/const.js";
+import { AutoSeat, NavigationOrder, Seats } from "../src/const.js";
 import { FAKE_PING_TIMESTAMP, FakeVehicle } from "./helpers/fakevehicle.js";
 
 const VIN = "5YJXCAE43LF123456";
@@ -856,7 +856,7 @@ describe("Commands: protobuf construction for representative commands", () => {
         }
         const capturing = new CapturingCommands();
 
-        await expect(capturing.navigation_sc_request(12345, RemoteNavTripOrderE.RemoteNavTripOrderAppend)).resolves.toMatchObject({ response: { result: true } });
+        await expect(capturing.navigation_sc_request(12345, NavigationOrder.APPEND)).resolves.toMatchObject({ response: { result: true } });
         await expect(capturing.navigation_sc_request(67890)).resolves.toMatchObject({ response: { result: true } });
 
         expect(sent.map((a) => a.navigationSuperchargerRequest)).toEqual([

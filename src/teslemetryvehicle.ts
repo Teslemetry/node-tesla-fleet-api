@@ -3,6 +3,7 @@ import {
   DistanceUnit,
   EnergyDisplayFormat,
   Method,
+  NavigationOrder,
   SeatHeaterLevel,
   SnapshotTopic,
   TemperatureUnit,
@@ -10,6 +11,7 @@ import {
   TirePressureUnit,
 } from "./const.js";
 import { InvalidResponse } from "./exceptions.js";
+import { trip_order } from "./navigationorder.js";
 import type Teslemetry from "./teslemetry.js";
 import Vehicle from "./vehicle.js";
 import VehicleSpecific from "./vehiclespecific.js";
@@ -22,6 +24,13 @@ type Reply = Record<string, any>;
  */
 const OUTLET_REQUESTS = ["off", "cabin_and_bed", "cabin"] as const;
 const POWER_FEED_REQUESTS = ["off", "feed_1", "feed_2", "feed_1_and_feed_2"] as const;
+
+/** `custom_command` takes the words, unlike the Fleet API routes, which take numbers. */
+const CUSTOM_TRIP_ORDERS = {
+  [NavigationOrder.REPLACE]: "replace",
+  [NavigationOrder.PREPEND]: "prepend",
+  [NavigationOrder.APPEND]: "append",
+} as const;
 
 function enumName<T extends string>(names: readonly T[], value: number, param: string): T {
   const name = Number.isInteger(value) ? names[value] : undefined;
@@ -392,10 +401,11 @@ export class TeslemetryVehicle extends VehicleSpecific {
    * @param lat
    * @param lon
    * @param destination
-   * @param order Sent as given: on tesla-protocol 6, `RemoteNavTripOrder_E` is 0 replace, 1 prepend, 2 append.
+   * @param order Where the destination goes in the current trip. Defaults to `NavigationOrder.REPLACE`.
+   * @throws RangeError for anything but a `NavigationOrder`, before anything is sent.
    */
-  async navigation_gps_destination_request(lat: number, lon: number, destination: string, order: number): Promise<Reply> {
-    return this._custom_command("navigation_gps_destination", { lat, lon, destination, order });
+  async navigation_gps_destination_request(lat: number, lon: number, destination: string, order: NavigationOrder = NavigationOrder.REPLACE): Promise<Reply> {
+    return this._custom_command("navigation_gps_destination", { lat, lon, destination, order: trip_order(CUSTOM_TRIP_ORDERS, order) });
   }
 
   /** Auto-secures the vehicle: locks it, closes windows, and so on. */
