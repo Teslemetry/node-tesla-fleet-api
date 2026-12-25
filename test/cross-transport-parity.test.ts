@@ -58,7 +58,7 @@ const CASES: Case[] = [
     ["media_prev_track", [], undefined, action({ mediaPreviousTrack: {} })],
     ["media_toggle_playback", [], undefined, action({ mediaPlayAction: {} })],
     ["media_volume_down", [], undefined, action({ mediaUpdateVolume: { volumeDelta: -1 } })],
-    // The maintainer asked for an enum here. REST counts from 1 and the vehicle from 0, so one shared number means two instructions.
+    // REST counts from 1 and the vehicle from 0, so one shared number means two instructions.
     ["navigation_gps_request", [37.5, -122.25], { lat: 37.5, lon: -122.25, order: 1 }, action({ navigationGpsRequest: { lat: 37.5, lon: -122.25, order: 0 } })],
     ["navigation_gps_request", [37.5, -122.25, "replace"], { lat: 37.5, lon: -122.25, order: 1 }, action({ navigationGpsRequest: { lat: 37.5, lon: -122.25, order: 0 } })],
     ["navigation_gps_request", [37.5, -122.25, "prepend"], { lat: 37.5, lon: -122.25, order: 2 }, action({ navigationGpsRequest: { lat: 37.5, lon: -122.25, order: 1 } })],
