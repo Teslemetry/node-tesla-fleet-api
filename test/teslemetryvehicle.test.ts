@@ -9,6 +9,7 @@ import {
     TimeDisplayFormat,
     TirePressureUnit,
 } from "../src/const.js";
+import { InvalidRequest } from "../src/exceptions.js";
 import Teslemetry from "../src/teslemetry.js";
 import { TeslemetryVehicle, TeslemetryVehicles } from "../src/teslemetryvehicle.js";
 import VehicleSpecific from "../src/vehiclespecific.js";
@@ -303,6 +304,25 @@ describe("TeslemetryVehicles", () => {
 
         await vehicle.door_lock();
         expect(sent(fetch)).toEqual({ method: "POST", url: `${SERVER}/api/1/vehicles/${VIN}/command/door_lock`, body: undefined });
+    });
+
+    // Intent: only locally signed commands retry this error. Teslemetry's service signs, so it retries there.
+    it("sends a command once when the service answers with an invalid signature error", async () => {
+        const { fetch, vehicle } = makeVehicle();
+        fetch.mockImplementation(async () =>
+            new Response(
+                JSON.stringify({
+                    error: "SIGNING_MESSAGE_FAULT",
+                    error_description:
+                        "Signed message fault: Command signature/MAC is incorrect. Use included session info to update session and try again",
+                }),
+                { status: 400, headers: { "Content-Type": "application/json" } },
+            ),
+        );
+
+        await expect(vehicle.door_lock()).rejects.toBeInstanceOf(InvalidRequest);
+
+        expect(fetch).toHaveBeenCalledOnce();
     });
 
     it("has no Fleet or signed factories", () => {

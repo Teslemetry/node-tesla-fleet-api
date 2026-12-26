@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { InvalidRequest } from "../src/exceptions.js";
 import Tessie, { TessieOptions } from "../src/tessie.js";
 import { TessieVehicle, TessieVehicles } from "../src/tessievehicle.js";
 import VehicleSpecific from "../src/vehiclespecific.js";
@@ -692,6 +693,21 @@ describe("TessieVehicles", () => {
         expect(vehicle).toBeInstanceOf(TessieVehicle);
         expect(vehicle).toBeInstanceOf(VehicleSpecific);
         expect(api.vehicles.byVin.get(VIN)).toBe(vehicle);
+    });
+
+    // Intent: only locally signed commands retry this error. Tessie signs on its own server.
+    it("sends a command once when the service answers with an invalid signature error", async () => {
+        const { fetch, vehicle } = makeVehicle();
+        fetch.mockImplementation(async () =>
+            new Response(
+                JSON.stringify({ error: "Command signature/MAC is incorrect. Use included session info to update session and try again" }),
+                { status: 400, headers: { "Content-Type": "application/json" } },
+            ),
+        );
+
+        await expect(vehicle.lock()).rejects.toBeInstanceOf(InvalidRequest);
+
+        expect(fetch).toHaveBeenCalledOnce();
     });
 
     it("has no Fleet or signed factories", () => {

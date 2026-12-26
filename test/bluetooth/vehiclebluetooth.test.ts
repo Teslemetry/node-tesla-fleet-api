@@ -235,13 +235,38 @@ describe("_send reply waits", () => {
         await expect(finish(vehicle.door_lock())).resolves.toMatchObject({ response: { result: true } });
     });
 
-    it("raises a fault in a reply", async () => {
+    it("raises an invalid signature fault that repeats, after 2 sends", async () => {
         const { vehicle, link, fakeVehicle } = bleHarness();
         await finish(vehicle.handshakeVehicleSecurity());
-        expect(link.frames).toHaveLength(1);
-        fakeVehicle.rejectNextAsBadSignature();
+        fakeVehicle.rejectNextAsBadSignature(4);
 
         await expect(finish(vehicle.door_lock())).rejects.toBeInstanceOf(TeslaFleetMessageFaultInvalidSignature);
+
+        expect(link.commands(VCSEC)).toHaveLength(2);
+        expect(fakeVehicle.vcsecCommands).toEqual([]);
+    });
+
+    it("re-signs with the session info in an invalid signature reply, and the command runs once", async () => {
+        const { vehicle, link, fakeVehicle } = bleHarness();
+        await finish(vehicle.handshakeInfotainment());
+        fakeVehicle.restart(INFOTAINMENT);
+        fakeVehicle.attachSessionInfoToNextReply();
+
+        await expect(finish(vehicle.charge_start())).resolves.toEqual({ response: { result: true, reason: "" } });
+
+        expect(link.commands(INFOTAINMENT)).toHaveLength(2);
+        expect(fakeVehicle.infotainmentActions).toHaveLength(1);
+    });
+
+    it("fails after 2 sends when an invalid signature reply has no session info", async () => {
+        const { vehicle, link, fakeVehicle } = bleHarness();
+        await finish(vehicle.handshakeInfotainment());
+        fakeVehicle.restart(INFOTAINMENT);
+
+        await expect(finish(vehicle.charge_start())).rejects.toBeInstanceOf(TeslaFleetMessageFaultInvalidSignature);
+
+        expect(link.commands(INFOTAINMENT)).toHaveLength(2);
+        expect(fakeVehicle.infotainmentActions).toEqual([]);
     });
 
     it("retries on WAIT, keeping the actuation's reply handling", async () => {

@@ -194,6 +194,7 @@ import {
     SigningDisabled,
     TeslaFleetMessageFault,
     TeslaFleetMessageFaultIncorrectEpoch,
+    TeslaFleetMessageFaultInvalidSignature,
     TeslaFleetMessageFaultInvalidTokenOrCounter,
     WHITELIST_OPERATION_STATUS,
     WhitelistOperationStatus,
@@ -812,8 +813,11 @@ export default abstract class Commands extends VehicleSpecific {
     }
 
     /**
-     * Build, sign, dispatch (with WAIT/epoch-fault retry), and interpret one
-     * domain command.
+     * Build, sign, dispatch (with WAIT and session-fault retry), and interpret
+     * one domain command.
+     *
+     * An invalid signature is re-signed once per command: a stale session is
+     * fixed by the session info in that reply, and a wrong key never is.
      *
      * VCSEC requires messages to arrive in strict counter order and warns
      * clients to avoid simultaneous requests to it at all (unlike
@@ -832,6 +836,7 @@ export default abstract class Commands extends VehicleSpecific {
                 await this.handshake(domain);
             }
 
+            let signatureRetried = false;
             for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
                 const msg = serializeWholeDispatch
                     ? this.buildMessage(session, command)
@@ -841,11 +846,15 @@ export default abstract class Commands extends VehicleSpecific {
                 try {
                     resp = await this._send(msg, "protobuf_message_as_bytes", options);
                 } catch (error) {
-                    // Epoch/counter drift: the reply carried fresh session info, so re-sign and resend.
+                    // The vehicle refused the message without running it, and `_send` has
+                    // already applied any session info in the reply, so re-sign and resend.
+                    const invalidSignature = error instanceof TeslaFleetMessageFaultInvalidSignature;
                     const retryable =
+                        (invalidSignature && !signatureRetried) ||
                         error instanceof TeslaFleetMessageFaultIncorrectEpoch ||
                         error instanceof TeslaFleetMessageFaultInvalidTokenOrCounter;
                     if (retryable && attempt < MAX_ATTEMPTS - 1) {
+                        signatureRetried ||= invalidSignature;
                         continue;
                     }
                     throw error;
