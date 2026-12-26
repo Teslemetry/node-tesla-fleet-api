@@ -2,7 +2,8 @@ import TeslaFleetApi from "./teslafleetapi.js";
 import { ClimateMode, ClimateModes, CommandResponse, FleetTelemetryConfig, Level, Seat, Seats, Trunk, VehicleDataEndpoint } from "./types/commands.js";
 import { OptionsResponse, ResponseEnvelope } from "./types/responses.js";
 import { Models, VehicleResponse, WakeUpOptions } from "./types/vehicle.js";
-import { AutoSeat, DEFAULT_LOCALE } from "./const.js";
+import { AutoSeat, DEFAULT_LOCALE, NavigationOrder } from "./const.js";
+import { trip_order } from "./navigationorder.js";
 import { VehicleOffline } from "./exceptions.js";
 import { VehicleDataResponse } from "./types/vehicle_data.js";
 import VehicleSpecific from "./vehiclespecific.js";
@@ -10,6 +11,13 @@ import VehicleSigned from "./vehiclesigned.js";
 
 const WAKE_TIMEOUT_MS = 60_000;
 const WAKE_POLL_MS = 5_000;
+
+/** The Fleet API numbers these from 1, with 0 as unknown. The vehicle numbers them from 0. */
+const REST_TRIP_ORDERS = {
+    [NavigationOrder.REPLACE]: 1,
+    [NavigationOrder.PREPEND]: 2,
+    [NavigationOrder.APPEND]: 3,
+} as const;
 
 export default class Vehicle {
     /** Class `createFleet` instantiates; a subclass overrides it to supply its own vehicle type. */
@@ -291,14 +299,15 @@ export default class Vehicle {
     }
 
     /**
-     * Start navigation to given coordinates. Order can be used to specify order of multiple stops.
+     * Start navigation to given coordinates.
      * @param vehicle_tag VIN or id field of a vehicle
      * @param lat Latitude
      * @param lon Longitude
-     * @param order Order of multiple stops
+     * @param order Where the destination goes in the current trip. Defaults to `NavigationOrder.REPLACE`.
+     * @throws RangeError for anything but a `NavigationOrder`, before anything is sent.
      */
-    async navigation_gps_request(vehicle_tag: string | number, lat: number, lon: number, order: number = 0): Promise<CommandResponse> {
-        return this.parent._request("POST", `api/1/vehicles/${vehicle_tag}/command/navigation_gps_request`, null, { lat, lon, order });
+    async navigation_gps_request(vehicle_tag: string | number, lat: number, lon: number, order: NavigationOrder = NavigationOrder.REPLACE): Promise<CommandResponse> {
+        return this.parent._request("POST", `api/1/vehicles/${vehicle_tag}/command/navigation_gps_request`, null, { lat, lon, order: trip_order(REST_TRIP_ORDERS, order) });
     }
 
     /**
@@ -330,11 +339,11 @@ export default class Vehicle {
      * Start navigation to a supercharger.
      * @param vehicle_tag VIN or id field of a vehicle
      * @param id Supercharger ID
-     * @param order Order of multiple stops
-     * @returns
+     * @param order Where the destination goes in the current trip. Defaults to `NavigationOrder.REPLACE`.
+     * @throws RangeError for anything but a `NavigationOrder`, before anything is sent.
      */
-    async navigation_sc_request(vehicle_tag: string | number, id: number, order?: number): Promise<CommandResponse> {
-        return this.parent._request("POST", `api/1/vehicles/${vehicle_tag}/command/navigation_sc_request`, null, { id, order });
+    async navigation_sc_request(vehicle_tag: string | number, id: number, order: NavigationOrder = NavigationOrder.REPLACE): Promise<CommandResponse> {
+        return this.parent._request("POST", `api/1/vehicles/${vehicle_tag}/command/navigation_sc_request`, null, { id, order: trip_order(REST_TRIP_ORDERS, order) });
     }
 
     /**

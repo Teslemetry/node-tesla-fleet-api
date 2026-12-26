@@ -120,7 +120,7 @@ const DELIBERATE: ReadonlyArray<[RegExp, string]> = [
     [/:Commands\.validate_msg$/, "Takes the request's domain, because a reply's fromDestination is unauthenticated"],
     [/:Commands\.navigation_request$/, "The signed protocol has no such fields, so the unused arguments keep REST's positions and the router's types agree"],
     [/:Commands\.navigation_sc_request$/, "doc 01 s12: protocol 6 needs `id`. Python never sets it"],
-    [/:Commands\.navigation_gps_destination_request$/, "`order` defaults to 0, replace on protocol 6"],
+    [/:(Commands|TeslemetryVehicle)\.navigation_gps_destination_request$/, "`order` defaults to replace, as in the other two navigation methods"],
     [/:Commands\.fleet_telemetry_config_create$/, "Python's `Commands` raises and only VehicleSigned signs. Node's VehicleSigned overrides it too, and VehicleBluetooth's REST path raises"],
     [/:VehicleFleet\.remote_boombox$/, "`sound` defaults to 0"],
     [/:VehicleFleet\.(warranty_details|fleet_status)$/, "The bound class passes its own VIN. The argument form is on Vehicle"],

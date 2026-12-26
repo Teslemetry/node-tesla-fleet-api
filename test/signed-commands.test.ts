@@ -25,7 +25,7 @@ import {
     SetSuspensionLevelAction_SuspensionLevel,
     VehicleAction,
 } from "@teslemetry/tesla-protocol/command/car_server";
-import { DistanceUnit, EnergyDisplayFormat, PhoneFontSize, TemperatureUnit, TimeDisplayFormat, TirePressureUnit } from "../src/const.js";
+import { DistanceUnit, EnergyDisplayFormat, NavigationOrder, PhoneFontSize, TemperatureUnit, TimeDisplayFormat, TirePressureUnit } from "../src/const.js";
 import { FakeVehicleCommands } from "./helpers/testcommands.js";
 
 const SEASONS = SetRateTariffRequest_Seasons.create({ Winter: { fromDay: 1, fromMonth: 5, toDay: 31, toMonth: 8 } });
@@ -41,8 +41,13 @@ const infotainment: [name: string, call: Call, expected: DeepPartial<VehicleActi
     ["media_volume_up", (v) => v.media_volume_up(), { mediaUpdateVolume: { volumeDelta: 1 } }],
     [
         "navigation_gps_destination_request",
-        (v) => v.navigation_gps_destination_request(37.5, -122.25, "Home", 2),
+        (v) => v.navigation_gps_destination_request(37.5, -122.25, "Home", NavigationOrder.APPEND),
         { navigationGpsDestinationRequest: { lat: 37.5, lon: -122.25, destination: "Home", order: 2 } },
+    ],
+    [
+        "navigation_gps_destination_request, as the next stop",
+        (v) => v.navigation_gps_destination_request(37.5, -122.25, "Home", NavigationOrder.PREPEND),
+        { navigationGpsDestinationRequest: { lat: 37.5, lon: -122.25, destination: "Home", order: 1 } },
     ],
     [
         "navigation_gps_destination_request, replacing the trip by default",

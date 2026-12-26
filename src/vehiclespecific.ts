@@ -6,7 +6,7 @@ import {
   Trunk,
   VehicleDataEndpoint,
 } from "./types/commands.js";
-import { AutoSeat } from "./const.js";
+import { AutoSeat, NavigationOrder } from "./const.js";
 import { OptionsResponse, ResponseEnvelope } from "./types/responses.js";
 import { VehicleResponse, WakeUpOptions } from "./types/vehicle.js";
 import { VehicleDataResponse } from "./types/vehicle_data.js";
@@ -201,15 +201,16 @@ export default class VehicleSpecific {
   }
 
   /**
-   * Start navigation to given coordinates. Order can be used to specify order of multiple stops.
+   * Start navigation to given coordinates.
    * @param lat Latitude
    * @param lon Longitude
-   * @param order Order of multiple stops
+   * @param order Where the destination goes in the current trip. Defaults to `NavigationOrder.REPLACE`.
+   * @throws RangeError for anything but a `NavigationOrder`, before anything is sent.
    */
   async navigation_gps_request(
     lat: number,
     lon: number,
-    order?: number,
+    order?: NavigationOrder,
   ): Promise<CommandResponse> {
     return this.parent.navigation_gps_request(this.vin, lat, lon, order);
   }
@@ -233,12 +234,12 @@ export default class VehicleSpecific {
   /**
    * Start navigation to a supercharger.
    * @param id Supercharger ID
-   * @param order Order of multiple stops
-   * @returns
+   * @param order Where the destination goes in the current trip. Defaults to `NavigationOrder.REPLACE`.
+   * @throws RangeError for anything but a `NavigationOrder`, before anything is sent.
    */
   async navigation_sc_request(
     id: number,
-    order?: number,
+    order?: NavigationOrder,
   ): Promise<CommandResponse> {
     return this.parent.navigation_sc_request(this.vin, id, order);
   }
