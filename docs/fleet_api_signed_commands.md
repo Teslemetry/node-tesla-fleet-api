@@ -21,7 +21,7 @@ The handshake is optional, because the first command of each domain makes one. T
 
 The key is a raw 32-byte `Buffer`, as `get_private_key` returns. It lives in a native private field, so it stays out of `JSON.stringify` and logs.
 
-A session's replies are authenticated before anything acts on them, and the vehicle's public key is pinned at first contact. A vehicle that really was re-keyed fails with `SessionInfoAuthenticationFault`, and needs a new instance. A command refused with an `IncorrectEpoch` or `InvalidTokenOrCounter` fault is signed again and resent, up to 4 sends in all. One refused with `InvalidSignature` is signed again and resent once, and a second such fault raises `TeslaFleetMessageFaultInvalidSignature`. This holds over Bluetooth too.
+A session's replies are authenticated before anything acts on them, and the vehicle's public key is pinned at first contact. A vehicle that really was re-keyed fails with `SessionInfoAuthenticationFault`, and needs a new instance. A command refused with an `IncorrectEpoch` or `InvalidTokenOrCounter` fault is signed again and resent, up to 4 sends in all. One refused with `InvalidSignature` is signed again and resent once, and a second such fault raises `TeslaFleetMessageFaultInvalidSignature`. This holds over Bluetooth too, except for a command sent with `confirmation: "optimistic"`, which does not wait for the vehicle's reply.
 
 ## Reading
 
