@@ -136,6 +136,14 @@ export const VehicleDataEndpoint = Object.freeze({
 } as const);
 export type VehicleDataEndpoint = ValueOf<typeof VehicleDataEndpoint>;
 
+/** Where a destination goes in the current trip: in its place, as the next stop, or as the last stop. */
+export const NavigationOrder = Object.freeze({
+    REPLACE: "replace",
+    PREPEND: "prepend",
+    APPEND: "append",
+} as const);
+export type NavigationOrder = ValueOf<typeof NavigationOrder>;
+
 export const SunRoofCommand = Object.freeze({
     STOP: "stop",
     CLOSE: "close",

@@ -61,7 +61,16 @@ await vehicle.fleet_telemetry_config_create({
 
 ## Trip order
 
-On `tesla-protocol` 6, navigation `order` is `RemoteNavTripOrderE`: 0 replaces the trip, 1 prepends and 2 appends. Python's docstrings still give the 1-based protocol 5 values.
+`navigation_gps_request`, `navigation_sc_request` and `navigation_gps_destination_request` take a `NavigationOrder` on every connection: `REPLACE` (the default) replaces the current trip, `PREPEND` adds the next stop and `APPEND` adds the last stop. A number raises `RangeError` before anything is sent, because the Fleet API and the vehicle number these choices differently.
+
+```ts
+import { NavigationOrder, TeslaFleetApi } from "tesla-fleet-api";
+
+const api = new TeslaFleetApi({ accessToken, region: "na" });
+const vehicle = api.vehicles!.createSigned(vin);
+
+await vehicle.navigation_gps_request(37.4937, -121.9447, NavigationOrder.APPEND);
+```
 
 ## Other transports
 

@@ -3,6 +3,7 @@ import {
     ClosureState,
     DistanceUnit,
     EnergyDisplayFormat,
+    NavigationOrder,
     SeatHeaterLevel,
     TemperatureUnit,
     TimeDisplayFormat,
@@ -89,7 +90,7 @@ const ROUTES: [string, Call, string, string, unknown?][] = [
     ["parental_controls_clear_pin_admin", (v) => v.parental_controls_clear_pin_admin(), "POST", `${CUSTOM}/parental_controls_clear_pin_admin`],
     ["parental_controls_enable_setting", (v) => v.parental_controls_enable_setting(1, false), "POST", `${CUSTOM}/parental_controls_enable_setting`, { setting: 1, enable: false }],
     ["parental_controls_set_speed_limit", (v) => v.parental_controls_set_speed_limit(65), "POST", `${CUSTOM}/parental_controls_set_speed_limit`, { limit_mph: 65 }],
-    ["navigation_gps_destination_request", (v) => v.navigation_gps_destination_request(37.323, -122.0322, "Tesla HQ", 0), "POST", `${CUSTOM}/navigation_gps_destination`, { lat: 37.323, lon: -122.0322, destination: "Tesla HQ", order: 0 }],
+    ["navigation_gps_destination_request", (v) => v.navigation_gps_destination_request(37.323, -122.0322, "Tesla HQ", NavigationOrder.APPEND), "POST", `${CUSTOM}/navigation_gps_destination`, { lat: 37.323, lon: -122.0322, destination: "Tesla HQ", order: "append" }],
     ["auto_secure_vehicle", (v) => v.auto_secure_vehicle(), "POST", `${CUSTOM}/auto_secure_vehicle`],
     ["cancel_soh_test", (v) => v.cancel_soh_test(), "POST", `${CUSTOM}/cancel_soh_test`],
     ["get_nearby_charging_sites", (v) => v.get_nearby_charging_sites(5, 25, false), "POST", `${CUSTOM}/get_nearby_charging_sites`, { count: 5, radius: 25, include_metadata: false }],
@@ -122,6 +123,27 @@ describe("TeslemetryVehicle routes", () => {
 
         await expect(vehicle.server_side_polling(value)).resolves.toEqual({ result: true });
         expect(sent(fetch)).toEqual({ method, url: `${SERVER}/api/auto/${VIN}`, body: undefined });
+    });
+});
+
+// Teslemetry's custom_command route answers 400 "order must be string" to a number.
+describe("navigation_gps_destination_request order", () => {
+    it.each([
+        [undefined, "replace"],
+        [NavigationOrder.REPLACE, "replace"],
+        [NavigationOrder.PREPEND, "prepend"],
+    ])("%s goes out as the word %s", async (order, word) => {
+        const { fetch, vehicle } = makeVehicle();
+
+        await vehicle.navigation_gps_destination_request(37.323, -122.0322, "Tesla HQ", order);
+        expect(sent(fetch).body).toEqual({ lat: 37.323, lon: -122.0322, destination: "Tesla HQ", order: word });
+    });
+
+    it.each([0, 1, 2, 3])("refuses the number %i before sending", async (order) => {
+        const { fetch, vehicle } = makeVehicle();
+
+        await expect(vehicle.navigation_gps_destination_request(37.323, -122.0322, "Tesla HQ", order as never)).rejects.toThrow(RangeError);
+        expect(fetch).not.toHaveBeenCalled();
     });
 });
 
