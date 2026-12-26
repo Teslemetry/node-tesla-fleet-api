@@ -809,6 +809,15 @@ describe("Commands: a command the vehicle refuses", () => {
         expect(commands.sendCount).toBe(3);
     });
 
+    it("still gets its invalid signature retry after another retried fault", async () => {
+        const commands = await connected();
+        commands.fakeVehicle.refuseNextWith(MessageFaultE.MESSAGEFAULT_ERROR_INCORRECT_EPOCH, MessageFaultE.MESSAGEFAULT_ERROR_INVALID_SIGNATURE);
+
+        await expect(commands.charge_start()).resolves.toEqual({ response: { result: true, reason: "" } });
+
+        expect(commands.sendCount).toBe(3);
+    });
+
     it.each([
         ["incorrect epoch", MessageFaultE.MESSAGEFAULT_ERROR_INCORRECT_EPOCH, TeslaFleetMessageFaultIncorrectEpoch],
         ["invalid token or counter", MessageFaultE.MESSAGEFAULT_ERROR_INVALID_TOKEN_OR_COUNTER, TeslaFleetMessageFaultInvalidTokenOrCounter],
