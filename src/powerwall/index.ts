@@ -1,6 +1,5 @@
 // The `tesla-fleet-api/powerwall` entry, so a cloud-only importer never loads
-// `node:https`. This subpath stays out of `package.json` and `tsdown.config.ts`
-// until the read-only run against a real gateway has passed (PW-17).
+// `node:https`.
 export type { AuthorizedClient, AuthorizedClients } from "../energyparsers.js";
 export { parse_authorized_clients } from "../energyparsers.js";
 export {

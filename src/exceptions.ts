@@ -8,6 +8,9 @@
  * `err.status` and `InvalidCommand.key` work.
  */
 
+// Add a new error here under its Python name, with no aliases. `message` is
+// always the class message, and per-instance detail goes in `data`.
+
 /** The body or detail attached to an error: decoded JSON, raw text, or nothing. */
 export type TeslaFleetErrorData = Record<string, unknown> | string | null;
 

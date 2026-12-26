@@ -11,6 +11,8 @@
 // synchronous and holds no request callable, polling loop, or timer: a source the
 // funnel could drive is a source it could be made to poll. `test/funnel.test.ts`
 // enforces this against the module's syntax tree.
+//
+// Translations are positive allowlists: what is not listed publishes nothing.
 
 import { ClosureStateE, VehicleLockStateE } from "@teslemetry/tesla-protocol/command/vcsec";
 import { errorText, type Logger } from "./log.js";
