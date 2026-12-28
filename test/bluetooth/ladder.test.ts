@@ -779,7 +779,7 @@ describe("the outcome table", () => {
 
     it("car-side rejection in an ack: a fault error", async () => {
         const { vehicle, fakeVehicle } = await ready({ raise_unconfirmed: false });
-        fakeVehicle.rejectNextAsBadSignature();
+        fakeVehicle.rejectNextAsBadSignature(2);
 
         await expect(finish(vehicle.door_lock())).rejects.toBeInstanceOf(TeslaFleetMessageFaultInvalidSignature);
     });

@@ -1,6 +1,6 @@
 import { inspect } from "node:util";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Domain, RoutableMessage } from "@teslemetry/tesla-protocol/command/universal_message";
+import { Domain, MessageFaultE, RoutableMessage } from "@teslemetry/tesla-protocol/command/universal_message";
 import { SessionInfoStatus } from "@teslemetry/tesla-protocol/command/signatures";
 import {
     CommandStatus,
@@ -35,7 +35,9 @@ import {
     SessionInfoAuthenticationFault,
     SignedMessageInformationFaultNotOnWhitelist,
     SigningDisabled,
+    TeslaFleetMessageFaultIncorrectEpoch,
     TeslaFleetMessageFaultInvalidSignature,
+    TeslaFleetMessageFaultInvalidTokenOrCounter,
     WhitelistOperationNoPermissionToAdd,
     WhitelistOperationStatus,
 } from "../src/exceptions.js";
@@ -737,12 +739,6 @@ describe("Commands: HMAC round trip against an independent vehicle simulator", (
         expect(vcsecSession.counter).toBeGreaterThanOrEqual(2);
     });
 
-    it("rejects a tampered command instead of silently succeeding", async () => {
-        const commands = new TestCommands();
-        commands.fakeVehicle.rejectNextAsBadSignature();
-        await expect(commands.door_lock()).rejects.toThrow(TeslaFleetMessageFaultInvalidSignature);
-    });
-
     it("retries on a WAIT reply and eventually succeeds", async () => {
         const commands = new TestCommands();
         commands.fakeVehicle.queueWaits(2);
@@ -755,6 +751,83 @@ describe("Commands: HMAC round trip against an independent vehicle simulator", (
         commands.fakeVehicle.queueWaits(10);
         const result = await commands.charge_start();
         expect(result).toEqual({ response: { result: false, reason: "Too many retries" } });
+    });
+});
+
+// Intent: github.com/Teslemetry/python-tesla-fleet-api/issues/272. A command refused
+// for an invalid signature is signed again and sent once more, never a third time.
+describe("Commands: a command the vehicle refuses", () => {
+    async function connected(): Promise<TestCommands> {
+        const commands = new TestCommands();
+        await commands.handshakeInfotainment();
+        commands.sendCount = 0;
+        return commands;
+    }
+
+    it("is re-signed with the session info in an invalid signature reply, and runs once", async () => {
+        const commands = await connected();
+        commands.fakeVehicle.restart(Domain.DOMAIN_INFOTAINMENT);
+        commands.fakeVehicle.attachSessionInfoToNextReply();
+
+        await expect(commands.charge_start()).resolves.toEqual({ response: { result: true, reason: "" } });
+
+        expect(commands.sendCount).toBe(2);
+        expect(commands.fakeVehicle.infotainmentActions).toHaveLength(1);
+    });
+
+    it("fails after 2 sends when an invalid signature reply has no session info", async () => {
+        const commands = await connected();
+        commands.fakeVehicle.restart(Domain.DOMAIN_INFOTAINMENT);
+
+        await expect(commands.charge_start()).rejects.toBeInstanceOf(TeslaFleetMessageFaultInvalidSignature);
+
+        expect(commands.sendCount).toBe(2);
+        expect(commands.fakeVehicle.infotainmentActions).toEqual([]);
+    });
+
+    it("fails after 2 sends when the invalid signature repeats despite session info", async () => {
+        const commands = await connected();
+        commands.fakeVehicle.rejectNextAsBadSignature(4);
+        commands.fakeVehicle.attachSessionInfoToNextReply();
+
+        await expect(commands.charge_start()).rejects.toBeInstanceOf(TeslaFleetMessageFaultInvalidSignature);
+
+        expect(commands.sendCount).toBe(2);
+        expect(commands.fakeVehicle.infotainmentActions).toEqual([]);
+    });
+
+    it("gets one invalid signature retry in all, even with another fault in between", async () => {
+        const commands = await connected();
+        commands.fakeVehicle.refuseNextWith(
+            MessageFaultE.MESSAGEFAULT_ERROR_INVALID_SIGNATURE,
+            MessageFaultE.MESSAGEFAULT_ERROR_INCORRECT_EPOCH,
+            MessageFaultE.MESSAGEFAULT_ERROR_INVALID_SIGNATURE,
+        );
+
+        await expect(commands.charge_start()).rejects.toBeInstanceOf(TeslaFleetMessageFaultInvalidSignature);
+
+        expect(commands.sendCount).toBe(3);
+    });
+
+    it("still gets its invalid signature retry after another retried fault", async () => {
+        const commands = await connected();
+        commands.fakeVehicle.refuseNextWith(MessageFaultE.MESSAGEFAULT_ERROR_INCORRECT_EPOCH, MessageFaultE.MESSAGEFAULT_ERROR_INVALID_SIGNATURE);
+
+        await expect(commands.charge_start()).resolves.toEqual({ response: { result: true, reason: "" } });
+
+        expect(commands.sendCount).toBe(3);
+    });
+
+    it.each([
+        ["incorrect epoch", MessageFaultE.MESSAGEFAULT_ERROR_INCORRECT_EPOCH, TeslaFleetMessageFaultIncorrectEpoch],
+        ["invalid token or counter", MessageFaultE.MESSAGEFAULT_ERROR_INVALID_TOKEN_OR_COUNTER, TeslaFleetMessageFaultInvalidTokenOrCounter],
+    ])("fails after 4 sends when the fault is a repeated %s", async (_name, fault, error) => {
+        const commands = await connected();
+        commands.fakeVehicle.refuseNextWith(...Array<MessageFaultE>(5).fill(fault));
+
+        await expect(commands.charge_start()).rejects.toBeInstanceOf(error);
+
+        expect(commands.sendCount).toBe(4);
     });
 });
 

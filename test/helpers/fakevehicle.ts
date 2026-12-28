@@ -58,7 +58,8 @@ export class FakeVehicle {
     readonly privateKey: Buffer;
     readonly publicKey: Buffer;
     private readonly domainState = new Map<Domain, DomainState>();
-    private nextOutcome: "ok" | "not_whitelisted" | "bad_signature" = "ok";
+    private rejectNextKey = false;
+    private scriptedFaults: MessageFaultE[] = [];
     private waitCountRemaining = 0;
     private sessionInfoAttacks: SessionInfoAttack[] = [];
     private attachSessionInfoOnNextReply = false;
@@ -101,12 +102,28 @@ export class FakeVehicle {
 
     /** Script the next reply to reject the key as not on the vehicle's whitelist. */
     rejectNextAsNotWhitelisted(): void {
-        this.nextOutcome = "not_whitelisted";
+        this.rejectNextKey = true;
     }
 
-    /** Script the next reply to claim the signature was invalid (tests non-retryable faults). */
-    rejectNextAsBadSignature(): void {
-        this.nextOutcome = "bad_signature";
+    /** Refuse the next commands with these faults in turn, whatever their signature. */
+    refuseNextWith(...faults: MessageFaultE[]): void {
+        this.scriptedFaults.push(...faults);
+    }
+
+    /** Refuse the next `replies` commands as wrongly signed, whatever their signature. */
+    rejectNextAsBadSignature(replies: number = 1): void {
+        this.refuseNextWith(...Array<MessageFaultE>(replies).fill(MessageFaultE.MESSAGEFAULT_ERROR_INVALID_SIGNATURE));
+    }
+
+    /**
+     * Give a domain a new epoch, as a reboot does, so every signature from the
+     * client's old session fails this vehicle's own check. Real infotainment
+     * reports that as an invalid signature, not as an incorrect epoch.
+     */
+    restart(domain: Domain): void {
+        const state = this.stateFor(domain);
+        state.epoch = crypto.randomBytes(16);
+        state.counter = 0;
     }
 
     /** Simulate a MITM flipping a bit in `session_info_tag` (or the session info it covers) on the next `replies`. */
@@ -176,6 +193,7 @@ export class FakeVehicle {
      * resync onto the reply to an ordinary command, as the spec describes for
      * "Recovering from synchronization errors" - combine with one of the
      * `SessionInfoAttack` scripts above to simulate a tampered resync attempt.
+     * It rides on a refused signature as well as on an accepted command.
      */
     attachSessionInfoToNextReply(): void {
         this.attachSessionInfoOnNextReply = true;
@@ -226,8 +244,8 @@ export class FakeVehicle {
             Buffer.from([Tag.TAG_DOMAIN, 1, domain]),
             Buffer.from([Tag.TAG_PERSONALIZATION, 17]),
             Buffer.from(VIN, "ascii"),
-            Buffer.from([Tag.TAG_EPOCH, data.epoch.length]),
-            Buffer.from(data.epoch),
+            Buffer.from([Tag.TAG_EPOCH, state.epoch.length]),
+            state.epoch,
             Buffer.from([Tag.TAG_EXPIRES_AT, 4]),
             uint32BE(data.expiresAt),
             Buffer.from([Tag.TAG_COUNTER, 4]),
@@ -400,6 +418,27 @@ export class FakeVehicle {
         });
     }
 
+    /** The session info scripted by `attachSessionInfoToNextReply`, once. */
+    private takeResync(msg: RoutableMessage, state: DomainState): { sessionInfo: Uint8Array; tag: Uint8Array } | undefined {
+        if (!this.attachSessionInfoOnNextReply) {
+            return undefined;
+        }
+        this.attachSessionInfoOnNextReply = false;
+        return this.buildSessionInfoFields(msg.uuid, SessionInfoStatus.SESSION_INFO_STATUS_OK, state);
+    }
+
+    private faultReply(msg: RoutableMessage, domain: Domain, state: DomainState, signedMessageFault: MessageFaultE): Buffer {
+        const resync = this.takeResync(msg, state);
+        const reply = RoutableMessage.create({
+            fromDestination: { domain },
+            requestUuid: this.echoOf(msg),
+            signedMessageStatus: { operationStatus: MessageOperationStatusE.OPERATIONSTATUS_OK, signedMessageFault },
+            ...(resync && { sessionInfo: resync.sessionInfo, signatureData: { sessionInfoTag: { tag: resync.tag } } }),
+            uuid: crypto.randomBytes(16),
+        });
+        return Buffer.from(RoutableMessage.encode(reply).finish());
+    }
+
     /** Process one request `RoutableMessage` exactly as a vehicle would, and return its reply bytes, addressed to its sender. */
     handle(requestBytes: Buffer): Buffer {
         const routingAddress = RoutableMessage.decode(requestBytes).fromDestination?.routingAddress;
@@ -436,20 +475,14 @@ export class FakeVehicle {
             return this.handleUnsigned(msg, domain);
         }
 
-        if (this.nextOutcome === "not_whitelisted") {
-            this.nextOutcome = "ok";
+        if (this.rejectNextKey) {
+            this.rejectNextKey = false;
             return this.buildSessionInfoReply(domain, msg.uuid, SessionInfoStatus.SESSION_INFO_STATUS_KEY_NOT_ON_WHITELIST, state);
         }
 
-        if (this.nextOutcome === "bad_signature") {
-            this.nextOutcome = "ok";
-            const reply = RoutableMessage.create({
-                fromDestination: { domain },
-                requestUuid: this.echoOf(msg),
-                signedMessageStatus: { operationStatus: MessageOperationStatusE.OPERATIONSTATUS_OK, signedMessageFault: MessageFaultE.MESSAGEFAULT_ERROR_INVALID_SIGNATURE },
-                uuid: crypto.randomBytes(16),
-            });
-            return Buffer.from(RoutableMessage.encode(reply).finish());
+        const scriptedFault = this.scriptedFaults.shift();
+        if (scriptedFault !== undefined) {
+            return this.faultReply(msg, domain, state, scriptedFault);
         }
 
         // A real command: authenticate it ourselves, independently of the
@@ -467,13 +500,7 @@ export class FakeVehicle {
         if (aesData) {
             const opened = this.openAesRequest(msg, domain, state);
             if (opened === null) {
-                const reply = RoutableMessage.create({
-                    fromDestination: { domain },
-                    requestUuid: this.echoOf(msg),
-                    signedMessageStatus: { operationStatus: MessageOperationStatusE.OPERATIONSTATUS_OK, signedMessageFault: MessageFaultE.MESSAGEFAULT_ERROR_INVALID_SIGNATURE },
-                    uuid: crypto.randomBytes(16),
-                });
-                return Buffer.from(RoutableMessage.encode(reply).finish());
+                return this.faultReply(msg, domain, state, MessageFaultE.MESSAGEFAULT_ERROR_INVALID_SIGNATURE);
             }
             command = opened;
             state.counter = aesData.counter;
@@ -485,8 +512,8 @@ export class FakeVehicle {
                 Buffer.from([Tag.TAG_DOMAIN, 1, domain]),
                 Buffer.from([Tag.TAG_PERSONALIZATION, 17]),
                 Buffer.from(VIN, "ascii"),
-                Buffer.from([Tag.TAG_EPOCH, hmacData!.epoch.length]),
-                Buffer.from(hmacData!.epoch),
+                Buffer.from([Tag.TAG_EPOCH, state.epoch.length]),
+                state.epoch,
                 Buffer.from([Tag.TAG_EXPIRES_AT, 4]),
                 uint32BE(hmacData!.expiresAt),
                 Buffer.from([Tag.TAG_COUNTER, 4]),
@@ -495,13 +522,7 @@ export class FakeVehicle {
             ]);
             const expectedTag = crypto.createHmac("sha256", hmacKey).update(Buffer.concat([metadata, command])).digest();
             if (!expectedTag.equals(Buffer.from(hmacData!.tag))) {
-                const reply = RoutableMessage.create({
-                    fromDestination: { domain },
-                    requestUuid: this.echoOf(msg),
-                    signedMessageStatus: { operationStatus: MessageOperationStatusE.OPERATIONSTATUS_OK, signedMessageFault: MessageFaultE.MESSAGEFAULT_ERROR_INVALID_SIGNATURE },
-                    uuid: crypto.randomBytes(16),
-                });
-                return Buffer.from(RoutableMessage.encode(reply).finish());
+                return this.faultReply(msg, domain, state, MessageFaultE.MESSAGEFAULT_ERROR_INVALID_SIGNATURE);
             }
             state.counter = hmacData!.counter;
         }
@@ -545,11 +566,7 @@ export class FakeVehicle {
             ).finish();
         }
 
-        let resync: { sessionInfo: Uint8Array; tag: Uint8Array } | undefined;
-        if (this.attachSessionInfoOnNextReply) {
-            this.attachSessionInfoOnNextReply = false;
-            resync = this.buildSessionInfoFields(msg.uuid, SessionInfoStatus.SESSION_INFO_STATUS_OK, state);
-        }
+        const resync = this.takeResync(msg, state);
 
         // session_info_tag and AES_GCM_Response_data share a oneof, so a resync goes out in the clear.
         const encryptionRequested = (msg.flags & (1 << Flags.FLAG_ENCRYPT_RESPONSE)) !== 0 || this.encryptHmacReplies;
