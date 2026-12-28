@@ -11,7 +11,7 @@
  * The contract asks only for what the weakest backend, Homey, can do:
  *
  * - `scan` may take a fixed window and ignore `timeoutMs`. Homey's `discover()`
- *   takes no filter and scans for about 5 s, whatever it is asked. The library
+ *   takes no filter and scans for about 10 s, whatever it is asked. The library
  *   filters what comes back, so an adapter may return all it saw.
  * - `connect` needs no timeout of its own, and Homey has none. The library
  *   abandons a hung attempt, and closes the connection if it arrives later.
@@ -24,7 +24,9 @@
  *   since a failed or timed-out operation is what the library treats as a dead
  *   link. A rejection with `BleNotSubmittedError` is the exception.
  *
- * Adapter rules, each worth a test in the adapter's own suite:
+ * Adapter rules, each worth a test in the adapter's own suite.
+ * `test/bluetooth/adapters/contract.test.ts` runs them on every adapter.
+ * Each adapter is one file, with no top-level import of its backend.
  *
  * 1. Never scan with a service filter, because the vehicle advertises none.
  *    Scan actively where the backend has a choice: the name is in the scan

@@ -133,6 +133,8 @@ export function rsaPrivateKeyFile(path: string, key_size: number): Promise<crypt
     return loadOrCreateKeyFile(path, "rsa", () => generate_rsa_private_key_pem(key_size));
 }
 
+// Key files are shared with Python, so neither PEM format below may change.
+
 /** Generate a P-256 private key, as the SEC1 PEM Python's `get_private_key` writes. */
 export function generate_ec_private_key_pem(): Promise<string> {
     return new Promise((resolve, reject) => {

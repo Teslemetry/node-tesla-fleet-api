@@ -410,8 +410,9 @@ export function days_of_week_mask(days_of_week: string | number): number {
  * here builds a `RoutableMessage`, signs it by `authMethod`, and dispatches
  * it through the single abstract seam `_send`. A concrete subclass fills that
  * seam for one transport: the cloud `/signed_command` HTTP endpoint
- * (`VehicleSigned`) today, a BLE GATT link next. The protected members are
- * what such a transport builds on.
+ * (`VehicleSigned`) and a BLE GATT link (`VehicleBluetooth`). The protected
+ * members are what a transport builds on: a new one is another subclass, not a
+ * change to this class.
  *
  * `"hmac"` signs a plaintext command. `"aes"` encrypts it with AES-GCM and asks
  * the vehicle to encrypt its reply, which firmware before 2024.38 ignores.
@@ -420,7 +421,7 @@ export default abstract class Commands extends VehicleSpecific {
     // Native private fields (not `protected`/TS-only `private`): the raw key
     // must not be reachable off the instance, e.g. via a naive
     // JSON.stringify/structured log, not just inaccessible to outside code
-    // at compile time.
+    // at compile time. Tests observe them through a handshake on the wire.
     #privateKey: Buffer | null;
     #publicKey: Buffer;
     /** Delay between WAIT-retries; overridable so tests don't have to wait for real timers. */
@@ -545,6 +546,7 @@ export default abstract class Commands extends VehicleSpecific {
             // rejection - the tag below, which binds the *sent* requestUuid
             // as TAG_CHALLENGE, is the actual authentication. Only cross-check
             // the echo when the vehicle chose to populate it.
+            // `FakeVehicle` echoes it unless `omitRequestUuidLikeRealVcsec()`.
             if (resp.requestUuid && resp.requestUuid.length > 0 && !requestUuid.equals(Buffer.from(resp.requestUuid))) {
                 throw new SessionInfoAuthenticationFault("Session info reply does not match an outstanding request; discarded.");
             }
@@ -1670,7 +1672,7 @@ export default abstract class Commands extends VehicleSpecific {
 
     /**
      * Sets seat heating.
-     * @param seat_position Seat position
+     * @param seat_position `Seats` position, which is 0-indexed, unlike seat cooling and auto climate
      * @param seat_heater_level Heating level
      */
     async remote_seat_heater_request(seat_position: Seat | number, seat_heater_level: Level): Promise<CommandResponse> {
@@ -1921,6 +1923,8 @@ export default abstract class Commands extends VehicleSpecific {
         off_peak_charging_weekdays_only: boolean = false,
         end_off_peak_time: number = 0,
     ): Promise<CommandResponse> {
+        // A times block turns its feature on by being present, so a feature with
+        // neither flag set sends none.
         let preconditioningTimes: PreconditioningTimes | undefined;
         if (preconditioning_weekdays_only) {
             preconditioningTimes = PreconditioningTimes.create({ weekdays: VOID });

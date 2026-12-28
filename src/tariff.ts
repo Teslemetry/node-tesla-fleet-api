@@ -392,6 +392,7 @@ export function getTariffPeriods(tariff: TariffContentV2, now: Date, opts?: { ti
         ? { price: lookupPrice(tariff.sell_tariff!.energy_charges, sellSchedule.seasonName, sellSchedule.current.periodName), periodName: sellSchedule.current.periodName, seasonName: sellSchedule.seasonName }
         : EMPTY_RATE;
 
+    // A boundary offset may be null, and 0 is a real one, so test for it with `!= null`.
     // Boundaries are wall-clock minute deltas, so converting one back to an instant means
     // re-deriving the target wall-clock label and reconverting *that*, not adding elapsed
     // real minutes to `now` - the two differ across a DST transition.

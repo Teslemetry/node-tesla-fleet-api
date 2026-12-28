@@ -1,6 +1,8 @@
 {
   "compilerOptions": {
     "target": "es2022",
+    // Both stay NodeNext: `node10` resolution cannot read the `exports` map of
+    // `@teslemetry/tesla-protocol`, so its subpath imports stop resolving.
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "strict": true,

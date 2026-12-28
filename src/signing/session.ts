@@ -7,6 +7,9 @@ import {
 } from "@teslemetry/tesla-protocol/command/signatures";
 import { SessionInfoAuthenticationFault } from "../exceptions.js";
 
+// Protocol spec: `pkg/protocol/protocol.md` in `teslamotors/vehicle-command`.
+// `test/hmac-golden-vector.test.ts` pins the HMAC metadata layout.
+
 /** Wire limit of the `counter` and `expires_at` fields. */
 const UINT32_MAX = 0xffffffff;
 /** Seconds a signed command stays valid. BLE can be slow, so AES-GCM allows longer. */

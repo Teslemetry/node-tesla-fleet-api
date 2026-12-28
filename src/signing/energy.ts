@@ -107,7 +107,7 @@ export class EnergyDeviceSigner {
      * `category`, `command` and `params` are the snake_case proto field names
      * the unsigned `grpc_command` sends, so every command can be signed without
      * per-command code. `delivery_channel` stays unset, as in the envelope
-     * proven on the cloud path.
+     * proven on the cloud path. LAN envelopes differ, so this is cloud-only.
      * @throws TypeError for a field the message does not have, or an island mode that is not 1 or 6.
      */
     static envelope(din: string, category: string, command: string, params?: Record<string, unknown> | null): Uint8Array {
