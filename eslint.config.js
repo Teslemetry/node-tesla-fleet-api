@@ -16,11 +16,6 @@ export default tseslint.config(
                 "error",
                 {argsIgnorePattern: "^_", varsIgnorePattern: "^_"},
             ],
-            // `this.debug && console.debug(...)` is this codebase's guard-log idiom.
-            "@typescript-eslint/no-unused-expressions": [
-                "error",
-                {allowShortCircuit: true},
-            ],
         },
     },
     {

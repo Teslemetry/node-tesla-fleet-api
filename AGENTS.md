@@ -21,7 +21,7 @@ This file is the project's committed home for project-intrinsic agent knowledge:
 
 - Every command a signing-required vehicle would reject in plaintext **must** be overridden in `Commands`. `test/proto-coverage-lock.test.ts` enforces this, and `test/cross-transport-parity.test.ts` holds the accepted REST/signed gaps with reasons.
 - A `SessionInfo` is untrusted until `Commands.validate_msg` verifies its tag.
-- **The vehicle key is pinned at first contact, as in Tesla's Go SDK, and nothing clears the pin.** Python's `Commands` has this flaw, so do not copy it.
+- **The vehicle key is pinned at first contact, as in Tesla's Go SDK, and nothing clears the pin.**
 - Vectors in `test/fixtures/ss256_vectors.json` and `test/fixtures/keys.ts` come from outside this repository: never regenerate them.
 
 ## Bluetooth (`src/bluetooth/`)
@@ -54,10 +54,10 @@ A funnel, not a selector: no source health, availability, grace windows or prior
 
 ## Releases
 
-Releases go through Changesets: a PR that changes behaviour includes a changeset. Merging to `main` runs `.github/workflows/publish.yml`, whose `validate` job re-runs `reusable-ci.yml` on the exact SHA and whose `release` job opens a "Version Packages" PR or publishes.
+Releases go through Changesets: a PR that changes behaviour includes a changeset. Merging to `main` runs `.github/workflows/publish.yml`, whose `validate` job re-runs `reusable-ci.yml` on the exact SHA and whose `release` job opens a "chore: version packages" PR or publishes.
 
 - Keep checks in `reusable-ci.yml`, and keep `needs: validate`, so a stale run can never stand in for the SHA being published. Its `gate` job keeps the check name the `main` ruleset requires.
-- The `production` environment has no protection rules: merging "Version Packages" is the only approval, and `release` publishes immediately.
+- The `production` environment has no required reviewers and accepts deployments only from `main`: merging "chore: version packages" is the only approval, and `release` publishes immediately.
 - Publishing uses npm trusted publishing (OIDC, no `NPM_TOKEN`). `--provenance` needs `repository.url` to resolve to this repository, or it fails with `E422`.
 - Check `npm view tesla-fleet-api@<version>` before assuming a version is live.
 
