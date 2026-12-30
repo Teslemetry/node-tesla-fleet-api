@@ -1,5 +1,4 @@
-// Config writes. The fake gateway is the only target of these: a real gateway
-// write belongs to the captain-present session, PW-16.
+// Config writes. The fake gateway is the only target of these.
 import crypto from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GRID_EXPORT_RULES, OPERATION_MODES, PowerwallClient } from "../../src/powerwall/client.js";
