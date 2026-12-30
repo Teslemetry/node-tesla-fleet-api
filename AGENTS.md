@@ -46,7 +46,7 @@ A funnel, not a selector: no source health, availability, grace windows or prior
 
 ## Local Powerwall (`src/powerwall/`)
 
-- Writes have only ever run against `test/helpers/fakegateway.ts`, and no autonomous session sends one to a real gateway.
+- The writes listed at the top of `docs/powerwall.md` have run on a real Powerwall; the rest only against `test/helpers/fakegateway.ts`. Send one to a real gateway only with its owner's yes for that session.
 - TLS verification is off on `V1rTransport`'s own `https.Agent` only: never set `NODE_TLS_REJECT_UNAUTHORIZED`, which would also disable the cloud's checks.
 - **Rules that differ from Python on purpose, so do not "fix" them back:** `cancel_max_backup` and `remove_authorized_client` tolerate only an empty reply, plus code 5 on a cancel. An island reply that does not decode raises. `connect_gateway` sends nothing to an address outside `is_lan_address`, and refuses another DIN. `write_config` rejects non-finite numbers and runs one at a time.
 - Golden envelopes (`test/fixtures/powerwall-envelopes.json`) come from the real Python client, so never regenerate them.

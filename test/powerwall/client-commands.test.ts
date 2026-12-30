@@ -1,5 +1,4 @@
-// TEG commands. The fake gateway is the only target of these: a real gateway
-// write belongs to the captain-present session, PW-16.
+// TEG commands. The fake gateway is the only target of these.
 import { MessageFaultE } from "@teslemetry/tesla-protocol/energy_device/signed_message";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PowerwallClient } from "../../src/powerwall/client.js";

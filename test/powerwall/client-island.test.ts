@@ -1,5 +1,4 @@
-// Island commands. The fake gateway is the only target of these: no autonomous
-// session sends one to a real gateway.
+// Island commands. The fake gateway is the only target of these.
 import { TEGSetIslandModeResult } from "@teslemetry/tesla-protocol/energy_device/teg_api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PowerwallClient } from "../../src/powerwall/client.js";
